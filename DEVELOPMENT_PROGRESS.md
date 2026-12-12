@@ -266,16 +266,12 @@ real `db.sqlite3`, the superuser, or the admin password.
 ac2eff3 chore(backend): add Django, DRF, JWT, CORS and dotenv dependencies
 3047080 feat(accounts): add config project and custom email-based user model
 e5efa8f feat(auth): add JWT authentication API with secure cookies
+75fbdb3 feat(auth): add password reset and protected dashboard API
 ```
 
-Step 5 is committed as:
-
-```text
-feat(auth): add password reset and protected dashboard API
-```
-
-Run `git log --oneline -5` to see the exact current hash. The working tree
-should be clean after the Step 5 commit.
+Step 5 is committed as **75fbdb3**. Run `git log --oneline -5` to confirm the
+latest history. The working tree should be clean after the documentation
+update.
 
 ---
 
