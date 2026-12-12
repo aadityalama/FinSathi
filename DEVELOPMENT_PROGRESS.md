@@ -23,7 +23,7 @@ tokens**.
 FinSathi is a full-stack personal finance application. Phase 1 is the secure
 authentication system, and the Django backend for that phase is complete.
 
-- **51 backend tests pass. 28 frontend tests pass. 19/19 end-to-end browser
+- **53 backend tests pass. 28 frontend tests pass. 19/19 end-to-end browser
   checks pass.**
 - All requested authentication endpoints are implemented.
 - JWT rotation, refresh-token blacklisting, HttpOnly cookies, CSRF protection,
@@ -268,7 +268,13 @@ sqlparse==0.6.1
   and a "Placeholder" badge on every amount, plus a "Coming next" list
   (not implemented, clearly marked "Not available yet").
 - No income, expense, budget or savings modules were implemented.
-- Backend code was **not** changed in Step 6.
+- Backend: one approved fix only. `accounts/emails.py` sends the reset email
+  as plain 8-bit text (`ReadableTextEmail`) instead of Django 6's default
+  quoted-printable, so the console shows a copyable link. Lines over 998
+  characters would fall back to the default encoding. Two tests were added:
+  `test_reset_email_link_is_not_encoded_or_wrapped` and
+  `test_reset_email_supports_non_ascii_names` (in `ForgotPasswordTests`).
+  The API contract, settings and `.env` are unchanged.
 
 ---
 
@@ -668,7 +674,8 @@ source myenv/bin/activate
 python manage.py test accounts -v 2
 ```
 
-Final result:
+Result at the end of Step 5 (Step 6 added two email tests, bringing the
+total to **53**, all passing):
 
 ```text
 Found 51 test(s).
@@ -686,13 +693,13 @@ System check identified no issues (0 silenced).
 | `RefreshTests` | 4 | PASS | Missing cookie, rotation, old-token blacklist, tampering |
 | `LogoutTests` | 3 | PASS | Blacklisting, idempotent logout, access-token lifetime |
 | `ChangePasswordTests` | 7 | PASS | Change password, validators, refresh-token revocation |
-| `ForgotPasswordTests` | 5 | PASS | Email delivery, generic response, inactive user, throttle |
+| `ForgotPasswordTests` | 7 | PASS | Email delivery, generic response, inactive user, throttle, readable link, non-ASCII names |
 | `ResetPasswordTests` | 10 | PASS | Success, expiry, single-use, tampering, inactive user, revocation, throttle |
 | `DashboardTests` | 3 | PASS | Authentication and placeholder totals |
 | `CsrfProtectionTests` | 3 | PASS | CSRF token, login CSRF, refresh/logout CSRF |
 | `CorsTests` | 1 | PASS | React origin preflight |
 | `PaginationAndJwtConfigTests` | 3 | PASS | Pagination, JWT settings, password-reset config |
-| **Total** | **51** | **ALL PASS** | |
+| **Total** | **53** | **ALL PASS** | |
 
 Additional checks:
 
@@ -803,11 +810,10 @@ git log --oneline -7
    per-request revocation check.
 8. **No reset-link inventory:** requesting multiple reset emails can create
    multiple valid links until one is used or each expires after 15 minutes.
-9. **Reset link in the console is encoded:** the console email backend prints
-   the email as quoted-printable, so the link appears with `=3D` instead of `=`
-   and the token wraps onto a second line after a trailing `=`. It must be
-   decoded by hand before use (see README). Suggested fix for a later step,
-   with approval: send a plain 7-bit/8-bit body or log the decoded link.
+9. **Fixed in Step 6 (approved):** reset emails used to be quoted-printable
+   encoded by Django 6, which broke the link printed in the console
+   (`=3D`, wrapped token). `accounts/emails.py` now sends them as plain 8-bit
+   text (`ReadableTextEmail`), so the console shows a copyable one-line link.
 10. **No API documentation:** OpenAPI/Swagger documentation is deferred.
 11. **No production hardening yet:** HTTPS, HSTS, SSL redirect, secure cookies,
     SMTP, and deployment settings still need configuration.
@@ -866,7 +872,7 @@ git log --oneline -7
 | Forgot/reset password | Complete |
 | Protected dashboard | Complete |
 | **LimitOffsetPagination** | **Complete: default 20, maximum 100** |
-| Automated tests | Complete: 51 backend + 28 frontend passing; 19/19 E2E |
+| Automated tests | Complete: 53 backend + 28 frontend passing; 19/19 E2E |
 | Beginner-friendly explanations | Maintained in code and docs |
 | Do not modify other projects | Preserved |
 | Approval before next development step | Required |
@@ -942,10 +948,10 @@ No changes detected
 python manage.py test accounts -v 2
 ```
 
-Expected:
+Expected (after Step 6):
 
 ```text
-Ran 51 tests
+Ran 53 tests
 OK
 ```
 
@@ -1280,7 +1286,7 @@ Read these before changing anything.
 ## 16. Handover checklist
 
 - [x] Backend Phase 1 authentication complete
-- [x] 51 automated tests passing
+- [x] 51 automated tests passing at the end of Step 5 (53 after Step 6)
 - [x] Forgot/reset password implemented
 - [x] Protected dashboard implemented
 - [x] Refresh-token revocation implemented
@@ -1296,6 +1302,6 @@ Read these before changing anything.
 - [x] Development server stopped safely
 - [x] Final Git status verified clean
 - [x] Step 6 React frontend — complete (lint clean, 28 tests, build, 19/19 E2E)
-- [x] Backend still passes all 51 tests after Step 6
+- [x] Backend passes all 53 tests after Step 6 (51 original + 2 for the reset-email fix)
 - [x] Real database unchanged during Step 6 verification
 - [ ] Step 7 — **not started; waiting for manual verification and approval**

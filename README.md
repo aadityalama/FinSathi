@@ -181,10 +181,13 @@ Other frontend commands:
 
 #### Testing password reset locally
 
-The console email backend prints the email in *quoted-printable* encoding, so
-the link appears as `...reset-password?uid=3DXX&token=3DYYYY=` followed by the
-rest of the token on the next line. Before opening it, change every `=3D` to
-`=` and join the two lines (removing the `=` at the end of the first line).
+1. Run the backend and frontend, then use **Forgot password?** on the login
+   page.
+2. The console email backend prints the email in the Django terminal. The
+   reset link is on one line, for example
+   `http://localhost:5173/reset-password?uid=...&token=...`.
+3. Copy that link into the browser where FinSathi is open. It works once and
+   expires after 15 minutes.
 
 ## Status
 
@@ -201,6 +204,8 @@ Completed:
 - Step 5: Forgot/reset password with expiring single-use tokens and console
   email, protected dashboard endpoint, refresh-token revocation on password
   change/reset, and 51 automated tests (all passing).
+- Step 6 fix: reset emails are sent as plain 8-bit text, so the link printed
+  by the console backend is readable and copyable (53 backend tests).
 
 - Step 6: React + Vite frontend with in-memory access tokens, cookie-based
   refresh with single-flight retry, CSRF handling, session restore, protected

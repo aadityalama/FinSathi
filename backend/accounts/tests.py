@@ -413,6 +413,33 @@ class ForgotPasswordTests(BaseAPITestCase):
         self.assertIn("Reset your FinSathi password", message.subject)
         self.assertIsNotNone(RESET_LINK_PATTERN.search(message.body))
 
+    def test_reset_email_link_is_not_encoded_or_wrapped(self):
+        """The raw email (what the console backend prints) has a copyable link."""
+        self.create_user()
+
+        self.client.post(FORGOT_PASSWORD_URL, {"email": "user@example.com"}, format="json")
+
+        message = mail.outbox[0]
+        reset_url = next(
+            line for line in message.body.splitlines() if "reset-password?" in line
+        )
+        raw = message.message().as_string()
+
+        self.assertIn(reset_url, raw.splitlines())
+        self.assertNotIn("=3D", raw)
+        self.assertNotIn("quoted-printable", raw)
+        self.assertEqual(message.message()["Content-Transfer-Encoding"], "8bit")
+
+    def test_reset_email_supports_non_ascii_names(self):
+        self.create_user(first_name="सीता")
+
+        self.client.post(FORGOT_PASSWORD_URL, {"email": "user@example.com"}, format="json")
+
+        msg = mail.outbox[0].message()
+        self.assertIn("Hello सीता,", msg.get_content())
+        self.assertIsNotNone(RESET_LINK_PATTERN.search(msg.get_content()))
+        self.assertEqual(msg.get_content_charset(), "utf-8")
+
     def test_forgot_password_unknown_email_is_indistinguishable(self):
         response = self.client.post(
             FORGOT_PASSWORD_URL,

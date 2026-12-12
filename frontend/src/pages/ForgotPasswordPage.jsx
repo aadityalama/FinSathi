@@ -51,9 +51,7 @@ export default function ForgotPasswordPage() {
         {import.meta.env.DEV && (
           <Alert type="info" title="Local development">
             Emails are not really sent yet. Copy the reset link printed in the Django server
-            terminal. The terminal shows it encoded: change every <code>=3D</code> to{' '}
-            <code>=</code>, and join the line that ends with <code>=</code> to the next line
-            (removing that last <code>=</code>).
+            terminal and open it in this browser.
           </Alert>
         )}
         <Link to="/login" className="btn btn--secondary btn--block">
