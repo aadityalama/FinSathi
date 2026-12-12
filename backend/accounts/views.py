@@ -10,12 +10,17 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from .cookies import clear_refresh_cookie, set_refresh_cookie
 from .csrf import enforce_csrf
+from .emails import send_password_reset_email
+from .models import User
 from .serializers import (
     ChangePasswordSerializer,
+    ForgotPasswordSerializer,
     LoginSerializer,
     RegisterSerializer,
+    ResetPasswordSerializer,
     UserSerializer,
 )
+from .tokens import blacklist_all_refresh_tokens, make_password_reset_token
 
 
 class CsrfTokenView(APIView):
@@ -162,4 +167,86 @@ class ChangePasswordView(APIView):
         )
         serializer.is_valid(raise_exception=True)
         serializer.save()
-        return Response({"detail": "Password changed successfully."})
+
+        # A password change logs the user out everywhere: revoke every refresh
+        # token and clear the browser's refresh cookie.
+        blacklist_all_refresh_tokens(request.user)
+
+        response = Response({"detail": "Password changed successfully."})
+        clear_refresh_cookie(response)
+        return response
+
+
+class ForgotPasswordView(APIView):
+    """POST /api/v1/auth/forgot-password/
+
+    Always returns the same message, whether or not the email is registered.
+    This prevents attackers from using the endpoint to discover accounts.
+    """
+
+    permission_classes = [AllowAny]
+    throttle_scope = "forgot_password"
+
+    GENERIC_MESSAGE = (
+        "If an account with that email exists, a password reset link has been sent."
+    )
+
+    def post(self, request):
+        serializer = ForgotPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        email = serializer.validated_data["email"]
+
+        user = User.objects.filter(email__iexact=email, is_active=True).first()
+        if user is not None:
+            uid, token = make_password_reset_token(user)
+            send_password_reset_email(user, uid, token)
+
+        return Response({"detail": self.GENERIC_MESSAGE})
+
+
+class ResetPasswordView(APIView):
+    """POST /api/v1/auth/reset-password/
+
+    Accepts uid + token from the emailed link and a new password. The token is
+    signed, expires, and stops working once the password changes.
+    """
+
+    permission_classes = [AllowAny]
+    throttle_scope = "reset_password"
+
+    def post(self, request):
+        serializer = ResetPasswordSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+
+        # Reset also logs the user out everywhere.
+        blacklist_all_refresh_tokens(user)
+
+        response = Response({"detail": "Password has been reset successfully."})
+        clear_refresh_cookie(response)
+        return response
+
+
+class DashboardView(APIView):
+    """GET /api/v1/dashboard/ - protected landing data for the React app."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(
+            {
+                "user": UserSerializer(request.user).data,
+                "currency": "NPR",
+                "summary": {
+                    "total_income": 0,
+                    "total_expenses": 0,
+                    "balance": 0,
+                    "monthly_budget": 0,
+                    "savings_goal": 0,
+                },
+                "note": (
+                    "Income, expense, budget and savings modules will fill "
+                    "these totals in future phases."
+                ),
+            }
+        )

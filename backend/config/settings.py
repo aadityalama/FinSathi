@@ -163,6 +163,11 @@ MAILERS = {
 }
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "no-reply@finsathi.local")
 
+# Password-reset links expire after 15 minutes by default. Django's
+# default_token_generator also invalidates a link as soon as the user's
+# password changes, which makes every link single-use.
+PASSWORD_RESET_TIMEOUT = int(os.getenv("PASSWORD_RESET_TIMEOUT_MINUTES", "15")) * 60
+
 
 # ---------------------------------------------------------------------------
 # Django REST Framework
@@ -195,6 +200,8 @@ REST_FRAMEWORK = {
         "refresh": "60/min",
         "logout": "30/min",
         "change_password": "5/hour",
+        "forgot_password": "5/hour",
+        "reset_password": "10/hour",
     },
 }
 

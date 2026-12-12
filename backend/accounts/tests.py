@@ -1,6 +1,9 @@
+import re
+
 from django.conf import settings
+from django.core import mail
 from django.core.cache import cache
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from rest_framework import status
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
@@ -15,6 +18,11 @@ LOGOUT_URL = "/api/v1/auth/logout/"
 REFRESH_URL = "/api/v1/auth/refresh/"
 ME_URL = "/api/v1/auth/me/"
 CHANGE_PASSWORD_URL = "/api/v1/auth/change-password/"
+FORGOT_PASSWORD_URL = "/api/v1/auth/forgot-password/"
+RESET_PASSWORD_URL = "/api/v1/auth/reset-password/"
+DASHBOARD_URL = "/api/v1/dashboard/"
+
+RESET_LINK_PATTERN = re.compile(r"uid=([^&\s]+)&token=([^\s]+)")
 
 PASSWORD = "FinSathi@2026"
 COOKIE = settings.REFRESH_TOKEN_COOKIE_NAME
@@ -37,6 +45,28 @@ class BaseAPITestCase(TestCase):
 
     def bearer(self, access_token):
         return {"HTTP_AUTHORIZATION": f"Bearer {access_token}"}
+
+    def request_password_reset(self, email="user@example.com"):
+        """Call forgot-password and return (uid, token) from the sent email."""
+        response = self.client.post(
+            FORGOT_PASSWORD_URL, {"email": email}, format="json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(mail.outbox)
+        match = RESET_LINK_PATTERN.search(mail.outbox[-1].body)
+        self.assertIsNotNone(match)
+        return match.group(1), match.group(2)
+
+    def login_with_new_client(self, email="user@example.com", password=PASSWORD):
+        """Create a separate session so revocation can be tested per session."""
+        client = APIClient()
+        response = client.post(
+            LOGIN_URL,
+            {"email": email, "password": password},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        return client, response.data["access"]
 
 
 class RegistrationTests(BaseAPITestCase):
@@ -315,6 +345,387 @@ class ChangePasswordTests(BaseAPITestCase):
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertIn("new_password", response.data)
 
+    def test_change_password_revokes_all_existing_refresh_tokens(self):
+        self.create_user()
+        client_a, access = self.login_with_new_client()
+        refresh_a = client_a.cookies[COOKIE].value
+        client_b, _ = self.login_with_new_client()
+        refresh_b = client_b.cookies[COOKIE].value
+
+        response = client_a.post(
+            CHANGE_PASSWORD_URL,
+            {
+                "old_password": PASSWORD,
+                "new_password": "NewFinSathi@2026",
+                "new_password_confirm": "NewFinSathi@2026",
+            },
+            format="json",
+            **self.bearer(access),
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        for client, refresh in ((client_a, refresh_a), (client_b, refresh_b)):
+            client.cookies[COOKIE] = refresh
+            self.assertEqual(
+                client.post(REFRESH_URL, format="json").status_code,
+                status.HTTP_401_UNAUTHORIZED,
+            )
+
+    def test_change_password_clears_the_refresh_cookie(self):
+        self.create_user()
+        client, access = self.login_with_new_client()
+
+        response = client.post(
+            CHANGE_PASSWORD_URL,
+            {
+                "old_password": PASSWORD,
+                "new_password": "NewFinSathi@2026",
+                "new_password_confirm": "NewFinSathi@2026",
+            },
+            format="json",
+            **self.bearer(access),
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        cleared = client.cookies.get(COOKIE)
+        self.assertTrue(cleared is None or cleared.value == "")
+
+
+class ForgotPasswordTests(BaseAPITestCase):
+    def test_forgot_password_sends_email_for_existing_user(self):
+        self.create_user(first_name="Student")
+
+        response = self.client.post(
+            FORGOT_PASSWORD_URL,
+            {"email": "USER@Example.COM"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn(
+            "If an account with that email exists", response.data["detail"]
+        )
+        self.assertEqual(len(mail.outbox), 1)
+
+        message = mail.outbox[0]
+        self.assertEqual(message.to, ["user@example.com"])
+        self.assertEqual(message.from_email, settings.DEFAULT_FROM_EMAIL)
+        self.assertIn("Reset your FinSathi password", message.subject)
+        self.assertIsNotNone(RESET_LINK_PATTERN.search(message.body))
+
+    def test_forgot_password_unknown_email_is_indistinguishable(self):
+        response = self.client.post(
+            FORGOT_PASSWORD_URL,
+            {"email": "missing@example.com"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn(
+            "If an account with that email exists", response.data["detail"]
+        )
+        self.assertEqual(mail.outbox, [])
+
+    def test_forgot_password_inactive_user_gets_no_email(self):
+        self.create_user(is_active=False)
+
+        response = self.client.post(
+            FORGOT_PASSWORD_URL,
+            {"email": "user@example.com"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(mail.outbox, [])
+
+    def test_forgot_password_rejects_invalid_email_format(self):
+        response = self.client.post(
+            FORGOT_PASSWORD_URL,
+            {"email": "not-an-email"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("email", response.data)
+        self.assertEqual(mail.outbox, [])
+
+    def test_forgot_password_is_rate_limited(self):
+        for _ in range(5):
+            response = self.client.post(
+                FORGOT_PASSWORD_URL,
+                {"email": "missing@example.com"},
+                format="json",
+            )
+            self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        response = self.client.post(
+            FORGOT_PASSWORD_URL,
+            {"email": "missing@example.com"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+
+class ResetPasswordTests(BaseAPITestCase):
+    def test_reset_password_success(self):
+        user = self.create_user()
+        uid, token = self.request_password_reset()
+        new_password = "ResetFinSathi@2026"
+
+        response = self.client.post(
+            RESET_PASSWORD_URL,
+            {
+                "uid": uid,
+                "token": token,
+                "new_password": new_password,
+                "new_password_confirm": new_password,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password(new_password))
+
+        self.assertEqual(self.login(password=PASSWORD).status_code, 401)
+        self.assertEqual(self.login(password=new_password).status_code, 200)
+
+    def test_reset_token_is_single_use(self):
+        user = self.create_user()
+        uid, token = self.request_password_reset()
+        first_password = "ResetFinSathi@2026"
+        second_password = "AnotherReset@2026"
+
+        first = self.client.post(
+            RESET_PASSWORD_URL,
+            {
+                "uid": uid,
+                "token": token,
+                "new_password": first_password,
+                "new_password_confirm": first_password,
+            },
+            format="json",
+        )
+        self.assertEqual(first.status_code, status.HTTP_200_OK)
+
+        second = self.client.post(
+            RESET_PASSWORD_URL,
+            {
+                "uid": uid,
+                "token": token,
+                "new_password": second_password,
+                "new_password_confirm": second_password,
+            },
+            format="json",
+        )
+        self.assertEqual(second.status_code, status.HTTP_400_BAD_REQUEST)
+
+        user.refresh_from_db()
+        self.assertTrue(user.check_password(first_password))
+        self.assertFalse(user.check_password(second_password))
+
+    def test_reset_password_rejects_tampered_token(self):
+        user = self.create_user()
+        uid, token = self.request_password_reset()
+        new_password = "ResetFinSathi@2026"
+
+        response = self.client.post(
+            RESET_PASSWORD_URL,
+            {
+                "uid": uid,
+                "token": f"{token}tampered",
+                "new_password": new_password,
+                "new_password_confirm": new_password,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("token", response.data)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password(PASSWORD))
+
+    def test_reset_password_rejects_invalid_uid(self):
+        user = self.create_user()
+        _, token = self.request_password_reset()
+        new_password = "ResetFinSathi@2026"
+
+        response = self.client.post(
+            RESET_PASSWORD_URL,
+            {
+                "uid": "not-a-valid-uid",
+                "token": token,
+                "new_password": new_password,
+                "new_password_confirm": new_password,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("token", response.data)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password(PASSWORD))
+
+    def test_reset_password_rejects_mismatched_passwords(self):
+        user = self.create_user()
+        uid, token = self.request_password_reset()
+
+        response = self.client.post(
+            RESET_PASSWORD_URL,
+            {
+                "uid": uid,
+                "token": token,
+                "new_password": "ResetFinSathi@2026",
+                "new_password_confirm": "DifferentReset@2026",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("new_password_confirm", response.data)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password(PASSWORD))
+
+    def test_reset_password_uses_django_password_validators(self):
+        user = self.create_user()
+        uid, token = self.request_password_reset()
+
+        response = self.client.post(
+            RESET_PASSWORD_URL,
+            {
+                "uid": uid,
+                "token": token,
+                "new_password": "12345678",
+                "new_password_confirm": "12345678",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("new_password", response.data)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password(PASSWORD))
+
+    def test_reset_password_rejects_inactive_user(self):
+        user = self.create_user()
+        uid, token = self.request_password_reset()
+        new_password = "ResetFinSathi@2026"
+
+        user.is_active = False
+        user.save(update_fields=["is_active"])
+
+        response = self.client.post(
+            RESET_PASSWORD_URL,
+            {
+                "uid": uid,
+                "token": token,
+                "new_password": new_password,
+                "new_password_confirm": new_password,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("token", response.data)
+
+    @override_settings(PASSWORD_RESET_TIMEOUT=-1)
+    def test_reset_token_expires(self):
+        user = self.create_user()
+        uid, token = self.request_password_reset()
+        new_password = "ResetFinSathi@2026"
+
+        response = self.client.post(
+            RESET_PASSWORD_URL,
+            {
+                "uid": uid,
+                "token": token,
+                "new_password": new_password,
+                "new_password_confirm": new_password,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn("token", response.data)
+        user.refresh_from_db()
+        self.assertTrue(user.check_password(PASSWORD))
+
+    def test_reset_password_revokes_all_existing_refresh_tokens(self):
+        self.create_user()
+        client_a, _ = self.login_with_new_client()
+        refresh_a = client_a.cookies[COOKIE].value
+        client_b, _ = self.login_with_new_client()
+        refresh_b = client_b.cookies[COOKIE].value
+
+        uid, token = self.request_password_reset()
+        new_password = "ResetFinSathi@2026"
+        response = self.client.post(
+            RESET_PASSWORD_URL,
+            {
+                "uid": uid,
+                "token": token,
+                "new_password": new_password,
+                "new_password_confirm": new_password,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        for client, refresh in ((client_a, refresh_a), (client_b, refresh_b)):
+            client.cookies[COOKIE] = refresh
+            self.assertEqual(
+                client.post(REFRESH_URL, format="json").status_code,
+                status.HTTP_401_UNAUTHORIZED,
+            )
+
+    def test_reset_password_is_rate_limited(self):
+        payload = {
+            "uid": "invalid-uid",
+            "token": "invalid-token",
+            "new_password": "ResetFinSathi@2026",
+            "new_password_confirm": "ResetFinSathi@2026",
+        }
+
+        for _ in range(10):
+            response = self.client.post(
+                RESET_PASSWORD_URL, payload, format="json"
+            )
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+        response = self.client.post(RESET_PASSWORD_URL, payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+
+class DashboardTests(BaseAPITestCase):
+    def test_dashboard_requires_authentication(self):
+        response = self.client.get(DASHBOARD_URL)
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_dashboard_returns_user_and_placeholder_totals(self):
+        self.create_user(first_name="Raj")
+        access = self.login().data["access"]
+
+        response = self.client.get(DASHBOARD_URL, **self.bearer(access))
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["user"]["email"], "user@example.com")
+        self.assertNotIn("password", response.data["user"])
+        self.assertEqual(response.data["currency"], "NPR")
+        self.assertEqual(
+            response.data["summary"],
+            {
+                "total_income": 0,
+                "total_expenses": 0,
+                "balance": 0,
+                "monthly_budget": 0,
+                "savings_goal": 0,
+            },
+        )
+
+    def test_dashboard_rejects_invalid_token(self):
+        response = self.client.get(DASHBOARD_URL, **self.bearer("not-a-real-token"))
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
 
 class CsrfProtectionTests(TestCase):
     """These tests use a client that does NOT bypass CSRF checks."""
@@ -424,3 +835,9 @@ class PaginationAndJwtConfigTests(TestCase):
         self.assertEqual(
             settings.SIMPLE_JWT["REFRESH_TOKEN_LIFETIME"].days, 7
         )
+
+    def test_password_reset_configuration(self):
+        self.assertEqual(settings.PASSWORD_RESET_TIMEOUT, 15 * 60)
+        rates = settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]
+        self.assertEqual(rates["forgot_password"], "5/hour")
+        self.assertEqual(rates["reset_password"], "10/hour")

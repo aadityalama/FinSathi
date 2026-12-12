@@ -21,6 +21,7 @@ logout, password change, password reset, and a protected dashboard.
 FinSathi/
 ├── .gitignore
 ├── README.md
+├── DEVELOPMENT_PROGRESS.md
 ├── backend/            # Django + DRF API
 │   ├── myenv/          # Python virtual environment (not committed)
 │   ├── .env.example    # environment template
@@ -37,9 +38,9 @@ can be developed, tested, and deployed independently.
 - [x] User login
 - [x] User logout
 - [x] Change password
-- [ ] Forgot password (email reset link)
-- [ ] Reset password
-- [ ] Protected user dashboard
+- [x] Forgot password (email reset link)
+- [x] Reset password
+- [x] Protected user dashboard
 
 Future phases will add income tracking, expense tracking, budgeting, savings,
 and financial reports.
@@ -54,9 +55,9 @@ and financial reports.
 - Secrets live in `backend/.env` (ignored by Git). Only `.env.example` is
   committed.
 
-## Authentication API
+## API endpoints
 
-All routes live under `/api/v1/auth/`.
+All routes live under `/api/v1/`.
 
 | Method | Endpoint | Access | Purpose |
 |---|---|---|---|
@@ -67,6 +68,25 @@ All routes live under `/api/v1/auth/`.
 | POST | `/api/v1/auth/logout/` | Refresh cookie + CSRF | Blacklists the refresh token and clears the cookie |
 | GET | `/api/v1/auth/me/` | Bearer access token | Current user profile |
 | POST | `/api/v1/auth/change-password/` | Bearer access token | Change password with old + new password |
+| POST | `/api/v1/auth/forgot-password/` | Public | Emails a reset link; always returns the same message |
+| POST | `/api/v1/auth/reset-password/` | Public reset token | Sets a new password from `uid` + `token` |
+| GET | `/api/v1/dashboard/` | Bearer access token | User profile plus placeholder finance totals |
+
+### Password reset flow
+
+1. `POST /api/v1/auth/forgot-password/` with `{"email": "..."}`.
+   The response is always **"If an account with that email exists, a password
+   reset link has been sent."**, whether or not the address is registered.
+2. Locally, Django's **console email backend** prints the reset link in the
+   terminal. No real email is sent.
+3. The link contains a `uid` and a signed token. It expires after **15 minutes**
+   and stops working as soon as the password changes, so each link is
+   single-use.
+4. `POST /api/v1/auth/reset-password/` with `uid`, `token`, `new_password`, and
+   `new_password_confirm`.
+5. A successful password change or reset **revokes every refresh token** for
+   that user, logging out all devices. Existing access tokens still expire
+   naturally after 15 minutes.
 
 ### Token flow
 
@@ -83,7 +103,8 @@ valid until it expires (15 minutes), which is why its lifetime is short.
 
 Private endpoints are `IsAuthenticated` by default. List endpoints use
 `LimitOffsetPagination` (`?limit=20&offset=0`, maximum 100). Authentication
-endpoints have scoped rate limits (for example, 5 login attempts per minute).
+endpoints have scoped rate limits: login 5/min, register and change password
+5/hour, forgot password 5/hour, and reset password 10/hour.
 
 ## Local development
 
@@ -129,6 +150,10 @@ Completed:
 - Step 4: JWT authentication API (register, login, refresh, logout, me,
   change password), CSRF-protected cookies, pagination, throttling, and 30
   automated tests.
+- Step 5: Forgot/reset password with expiring single-use tokens and console
+  email, protected dashboard endpoint, refresh-token revocation on password
+  change/reset, and 51 automated tests (all passing).
 
-Next: forgot/reset password endpoints and the protected dashboard endpoint,
-followed by the React frontend.
+Next: scaffold the React frontend with in-memory access tokens, cookie-based
+refresh, CSRF handling, and a protected dashboard route. The Django backend for
+Phase 1 authentication is complete.

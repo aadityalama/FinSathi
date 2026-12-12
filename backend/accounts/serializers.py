@@ -5,6 +5,7 @@ from rest_framework import serializers
 from rest_framework.exceptions import AuthenticationFailed
 
 from .models import User
+from .tokens import get_user_from_uid, is_valid_password_reset_token
 
 
 class UserSerializer(serializers.ModelSerializer):
@@ -111,6 +112,56 @@ class ChangePasswordSerializer(serializers.Serializer):
 
     def save(self):
         user = self.context["request"].user
+        user.set_password(self.validated_data["new_password"])
+        user.save(update_fields=["password"])
+        return user
+
+
+class ForgotPasswordSerializer(serializers.Serializer):
+    """Only validates the email format; account lookup happens in the view.
+
+    Keeping the existence check out of the serializer makes it harder to leak
+    whether an email is registered through validation errors.
+    """
+
+    email = serializers.EmailField()
+
+    def validate_email(self, value):
+        return User.objects.normalize_email(value)
+
+
+class ResetPasswordSerializer(serializers.Serializer):
+    uid = serializers.CharField()
+    token = serializers.CharField()
+    new_password = serializers.CharField(write_only=True, trim_whitespace=False)
+    new_password_confirm = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def validate(self, attrs):
+        user = get_user_from_uid(attrs["uid"])
+        if (
+            user is None
+            or not user.is_active
+            or not is_valid_password_reset_token(user, attrs["token"])
+        ):
+            raise serializers.ValidationError(
+                {"token": "This password reset link is invalid or has expired."}
+            )
+
+        if attrs["new_password"] != attrs["new_password_confirm"]:
+            raise serializers.ValidationError(
+                {"new_password_confirm": "Passwords do not match."}
+            )
+
+        try:
+            validate_password(attrs["new_password"], user=user)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError({"new_password": list(exc.messages)})
+
+        attrs["user"] = user
+        return attrs
+
+    def save(self):
+        user = self.validated_data["user"]
         user.set_password(self.validated_data["new_password"])
         user.save(update_fields=["password"])
         return user
