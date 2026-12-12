@@ -33,10 +33,10 @@ can be developed, tested, and deployed independently.
 
 ## Phase 1 scope
 
-- [ ] User registration
-- [ ] User login
-- [ ] User logout
-- [ ] Change password
+- [x] User registration
+- [x] User login
+- [x] User logout
+- [x] Change password
 - [ ] Forgot password (email reset link)
 - [ ] Reset password
 - [ ] Protected user dashboard
@@ -53,6 +53,37 @@ and financial reports.
   `HttpOnly` cookie, never in `localStorage`.
 - Secrets live in `backend/.env` (ignored by Git). Only `.env.example` is
   committed.
+
+## Authentication API
+
+All routes live under `/api/v1/auth/`.
+
+| Method | Endpoint | Access | Purpose |
+|---|---|---|---|
+| GET | `/api/v1/auth/csrf/` | Public | Returns a CSRF token and sets the readable `csrftoken` cookie |
+| POST | `/api/v1/auth/register/` | Public | Creates an account |
+| POST | `/api/v1/auth/login/` | Public + CSRF | Returns an access token and sets the refresh HttpOnly cookie |
+| POST | `/api/v1/auth/refresh/` | Refresh cookie + CSRF | Rotates the refresh token and returns a new access token |
+| POST | `/api/v1/auth/logout/` | Refresh cookie + CSRF | Blacklists the refresh token and clears the cookie |
+| GET | `/api/v1/auth/me/` | Bearer access token | Current user profile |
+| POST | `/api/v1/auth/change-password/` | Bearer access token | Change password with old + new password |
+
+### Token flow
+
+1. `GET /api/v1/auth/csrf/` to obtain a CSRF token.
+2. `POST /api/v1/auth/login/` (send `X-CSRFToken`); keep `access` in memory.
+3. Send `Authorization: Bearer <access>` on private requests.
+4. When it expires, `POST /api/v1/auth/refresh/` with `X-CSRFToken`.
+5. `POST /api/v1/auth/logout/` with `X-CSRFToken` to revoke the refresh token.
+
+The refresh token is never returned in JSON and never stored in
+`localStorage`. It is an HttpOnly cookie limited to `/api/v1/auth/`. Logout
+blacklists the refresh token immediately; an already-issued access token stays
+valid until it expires (15 minutes), which is why its lifetime is short.
+
+Private endpoints are `IsAuthenticated` by default. List endpoints use
+`LimitOffsetPagination` (`?limit=20&offset=0`, maximum 100). Authentication
+endpoints have scoped rate limits (for example, 5 login attempts per minute).
 
 ## Local development
 
@@ -95,6 +126,9 @@ Completed:
 - Step 2: Django project `config` and app `accounts`.
 - Step 3: Custom email-based `User` model, manager, admin, settings,
   migrations, and superuser verification.
+- Step 4: JWT authentication API (register, login, refresh, logout, me,
+  change password), CSRF-protected cookies, pagination, throttling, and 30
+  automated tests.
 
-Next: authentication API endpoints (register, login, logout, change password,
-forgot/reset password) and the protected dashboard.
+Next: forgot/reset password endpoints and the protected dashboard endpoint,
+followed by the React frontend.

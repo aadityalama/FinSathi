@@ -176,14 +176,25 @@ REST_FRAMEWORK = {
     "DEFAULT_PERMISSION_CLASSES": (
         "rest_framework.permissions.IsAuthenticated",
     ),
-    # Basic protection against brute-force and abuse.
+    # Every list endpoint is paginated as ?limit=20&offset=0 by default.
+    "DEFAULT_PAGINATION_CLASS": "accounts.pagination.StandardLimitOffsetPagination",
+    "PAGE_SIZE": 20,
+    # Basic protection against brute-force and abuse. ScopedRateThrottle lets
+    # individual views use their own rate from DEFAULT_THROTTLE_RATES.
     "DEFAULT_THROTTLE_CLASSES": (
         "rest_framework.throttling.AnonRateThrottle",
         "rest_framework.throttling.UserRateThrottle",
+        "rest_framework.throttling.ScopedRateThrottle",
     ),
     "DEFAULT_THROTTLE_RATES": {
         "anon": "60/min",
         "user": "1000/day",
+        "csrf": "60/min",
+        "register": "5/hour",
+        "login": "5/min",
+        "refresh": "60/min",
+        "logout": "30/min",
+        "change_password": "5/hour",
     },
 }
 
@@ -215,3 +226,23 @@ CORS_ALLOW_CREDENTIALS = True
 # Allows the React app to send CSRF-protected requests (needed later when the
 # refresh token is stored in an HttpOnly cookie).
 CSRF_TRUSTED_ORIGINS = [FRONTEND_URL]
+
+
+# ---------------------------------------------------------------------------
+# Authentication cookies
+# ---------------------------------------------------------------------------
+# The refresh token is stored in an HttpOnly cookie: JavaScript cannot read it.
+# The access token is returned in JSON and kept in React memory only.
+REFRESH_TOKEN_COOKIE_NAME = "finsathi_refresh"
+REFRESH_TOKEN_COOKIE_PATH = "/api/v1/auth/"
+
+# The CSRF cookie is intentionally readable by JavaScript so React can copy its
+# value into the X-CSRFToken header. It is not a secret by itself.
+CSRF_COOKIE_HTTPONLY = False
+CSRF_COOKIE_SAMESITE = "Lax"
+SESSION_COOKIE_SAMESITE = "Lax"
+
+# Secure cookies travel over HTTPS only. They switch on automatically when
+# DEBUG=False (production) and stay off for local http:// development.
+CSRF_COOKIE_SECURE = not DEBUG
+SESSION_COOKIE_SECURE = not DEBUG

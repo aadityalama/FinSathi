@@ -12,6 +12,17 @@ class UserManager(BaseUserManager):
 
     use_in_migrations = True
 
+    @classmethod
+    def normalize_email(cls, email):
+        """Store every email in lower case.
+
+        Django's default only lower-cases the domain part. For a login
+        identifier, lower-casing the whole address avoids confusing duplicate
+        accounts such as "Raj@example.com" and "raj@example.com".
+        """
+        email = super().normalize_email(email)
+        return email.strip().lower() if email else email
+
     def _create_user(self, email, password, **extra_fields):
         if not email:
             raise ValueError("An email address is required.")
