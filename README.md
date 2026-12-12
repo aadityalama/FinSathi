@@ -26,7 +26,17 @@ FinSathi/
 │   ├── myenv/          # Python virtual environment (not committed)
 │   ├── .env.example    # environment template
 │   └── ...
-└── frontend/           # React + Vite app (coming in Phase 1)
+└── frontend/           # React + Vite app
+    ├── .env.example    # VITE_API_BASE_URL template
+    └── src/
+        ├── api/        # client.js (tokens, CSRF, refresh) + auth.js (endpoints)
+        ├── auth/       # AuthProvider, useAuth, ProtectedRoute, PublicOnlyRoute
+        ├── components/ # Button, FormField, Alert, StatCard, Icon, ...
+        ├── layouts/    # AuthLayout (login pages), AppLayout (sidebar shell)
+        ├── pages/      # one file per screen
+        ├── hooks/      # useForm, useDocumentTitle
+        ├── utils/      # validation + formatting helpers
+        └── styles/     # plain CSS with design tokens
 ```
 
 The frontend and backend are deliberately kept in separate directories so they
@@ -41,6 +51,8 @@ can be developed, tested, and deployed independently.
 - [x] Forgot password (email reset link)
 - [x] Reset password
 - [x] Protected user dashboard
+- [x] React frontend: login, register, forgot/reset password, change
+      password, dashboard, profile, logout, 404
 
 Future phases will add income tracking, expense tracking, budgeting, savings,
 and financial reports.
@@ -130,13 +142,49 @@ The API will be available at `http://127.0.0.1:8000/` and the admin at
 
 ### Frontend (React)
 
-The frontend is created in a later step:
+Requires Node.js 20+ (tested with Node 24).
 
 ```bash
 cd frontend
 npm install
-npm run dev
+cp .env.example .env.local   # first time only
+npm run dev                  # http://localhost:5173
 ```
+
+Run the backend at the same time (in a second terminal) with
+`python manage.py runserver`, then open **http://localhost:5173**.
+
+> Use `localhost` for both the app and the API. Do not open the app at
+> `127.0.0.1:5173`: the browser would treat it as a different site and the
+> refresh cookie would not be sent. Vite is pinned to port 5173 because that is
+> the only origin Django allows (CORS/CSRF).
+
+Other frontend commands:
+
+| Command | What it does |
+|---|---|
+| `npm run lint` | Lint with oxlint |
+| `npm test` | Run the Vitest + Testing Library test suite |
+| `npm run build` | Production build into `frontend/dist/` |
+| `npm run preview` | Serve the production build on port 5173 |
+
+#### How the frontend handles authentication
+
+- The access token is kept **only in memory** (`src/api/client.js`). It is
+  never written to `localStorage` or `sessionStorage`.
+- The refresh token stays in the `HttpOnly` cookie; JavaScript never sees it.
+- Login, refresh and logout send the `X-CSRFToken` header.
+- On page load the app calls `/auth/refresh/` once to restore the session.
+- If a private request returns 401, the app refreshes **once** (shared by all
+  parallel requests) and retries the request **once**. If refresh fails, the
+  user is signed out and sent to the login page.
+
+#### Testing password reset locally
+
+The console email backend prints the email in *quoted-printable* encoding, so
+the link appears as `...reset-password?uid=3DXX&token=3DYYYY=` followed by the
+rest of the token on the next line. Before opening it, change every `=3D` to
+`=` and join the two lines (removing the `=` at the end of the first line).
 
 ## Status
 
@@ -154,6 +202,10 @@ Completed:
   email, protected dashboard endpoint, refresh-token revocation on password
   change/reset, and 51 automated tests (all passing).
 
-Next: scaffold the React frontend with in-memory access tokens, cookie-based
-refresh, CSRF handling, and a protected dashboard route. The Django backend for
-Phase 1 authentication is complete.
+- Step 6: React + Vite frontend with in-memory access tokens, cookie-based
+  refresh with single-flight retry, CSRF handling, session restore, protected
+  routes, responsive sidebar layout, profile and 404 pages, 28 frontend tests.
+
+Phase 1 (authentication) is complete on both backend and frontend. The
+dashboard totals are clearly labelled placeholders until the finance modules
+are built.

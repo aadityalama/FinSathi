@@ -1,16 +1,16 @@
 # FinSathi — Development Handover
 
 **Prepared for:** Claude Code
-**Prepared by:** OpenCode
-**Date:** 12 December 2026
+**Prepared by:** OpenCode (Steps 0–5), Claude Code (Step 6)
+**Date:** 12 December 2026 (updated after Step 6)
 **Project path:** `~/Desktop/FinSathi`
 **Branch:** `main`
 **Current phase:** Phase 1 — Authentication
 **Backend status:** Complete
-**Frontend status:** Not started
+**Frontend status:** Complete (Step 6)
 **Development server at handover:** Stopped (port 8000 free)
 **Working tree at handover:** Clean
-**Next gate:** Wait for explicit approval before starting Step 6
+**Next gate:** Wait for the user's manual verification and explicit approval before starting Step 7
 
 This document is the complete hand-off report for continuing FinSathi in Claude
 Code. It contains **no passwords, secret keys, authentication tokens, or reset
@@ -23,15 +23,17 @@ tokens**.
 FinSathi is a full-stack personal finance application. Phase 1 is the secure
 authentication system, and the Django backend for that phase is complete.
 
-- **51 automated tests pass.**
+- **51 backend tests pass. 28 frontend tests pass. 19/19 end-to-end browser
+  checks pass.**
 - All requested authentication endpoints are implemented.
 - JWT rotation, refresh-token blacklisting, HttpOnly cookies, CSRF protection,
   CORS, throttling, and `LimitOffsetPagination` are working.
 - The local superuser, admin account, database records, virtual environment, and
   Git history have been preserved.
-- **No React frontend has been created or started.**
-- The next phase is the React + Vite frontend, but it must not begin without the
-  user's explicit approval.
+- **Step 6 is complete:** the React + Vite frontend covers login, registration,
+  forgot/reset password, change password, protected dashboard, profile, logout
+  and a 404 page, all connected to the existing API.
+- The next step (Step 7) must not begin without the user's explicit approval.
 
 ---
 
@@ -46,11 +48,11 @@ React + Vite frontend  ──HTTP/JSON──>  Django REST API  ──ORM──>
         │                                   ├── HttpOnly refresh cookie
         │                                   ├── token blacklist tables
         │                                   └── console email backend
-        └── planned, not created yet
+        └── frontend/ (Step 6, complete)
 ```
 
 - `backend/` is a Django 6.1 + Django REST Framework project.
-- `frontend/` will be a separate React + Vite project.
+- `frontend/` is a separate React 19 + Vite 8 project (JavaScript, plain CSS).
 - The API is versioned under `/api/v1/`.
 - SQLite is used locally. PostgreSQL is planned for production.
 - The Django admin is available at `/admin/` and uses email-based login.
@@ -87,8 +89,6 @@ React + Vite frontend  ──HTTP/JSON──>  Django REST API  ──ORM──>
 
 ## 3. Existing folder structure
 
-The frontend directory does not exist yet.
-
 ```text
 FinSathi/
 ├── .gitignore
@@ -124,9 +124,42 @@ FinSathi/
         ├── settings.py
         ├── urls.py
         └── wsgi.py
+└── frontend/
+    ├── .env.example                 # VITE_API_BASE_URL template, committed
+    ├── .env.local                   # local copy, ignored by Git (optional)
+    ├── .gitignore
+    ├── .oxlintrc.json               # lint rules
+    ├── index.html
+    ├── package.json / package-lock.json
+    ├── vite.config.js               # port 5173 (strict) + Vitest config
+    ├── public/favicon.svg
+    └── src/
+        ├── main.jsx                 # BrowserRouter + AuthProvider + CSS
+        ├── App.jsx                  # all routes
+        ├── App.test.jsx             # page/route integration tests
+        ├── config.js                # API_BASE_URL
+        ├── api/
+        │   ├── client.js            # tokens, CSRF, refresh, errors
+        │   ├── client.test.js
+        │   └── auth.js              # one function per endpoint + restoreSession
+        ├── auth/
+        │   ├── context.js
+        │   ├── AuthProvider.jsx     # user, status, flash, login/logout/endSession
+        │   ├── useAuth.js
+        │   ├── ProtectedRoute.jsx
+        │   └── PublicOnlyRoute.jsx
+        ├── components/              # Alert, Badge, Button, FormField, FullPageLoader,
+        │                            # Icon, Logo, PageHeader, Spinner, StatCard
+        ├── hooks/                   # useForm, useDocumentTitle
+        ├── layouts/                 # AuthLayout, AppLayout (sidebar / drawer)
+        ├── pages/                   # Login, Register, ForgotPassword, ResetPassword,
+        │                            # ChangePassword, Dashboard, Profile, NotFound
+        ├── styles/                  # base.css (tokens), components, layouts, pages
+        ├── test/                    # setup.js, helpers.js
+        └── utils/                   # validation.js (+ tests), format.js
 ```
 
-`frontend/` will be added in Step 6 and kept separate from the backend.
+`node_modules/`, `frontend/dist/` and `frontend/.env.local` are ignored by Git.
 
 ---
 
@@ -143,7 +176,10 @@ FinSathi/
 | Email locally | Django console email backend |
 | CORS | django-cors-headers 4.9.0 |
 | Environment loading | python-dotenv 1.2.4 |
-| Frontend | React + Vite (planned, not started) |
+| Frontend | React 19.3 + Vite 8.4 + React Router 7.18 (JavaScript) |
+| Frontend tests | Vitest 5 + Testing Library + jsdom |
+| Frontend lint | oxlint |
+| Node.js | 24.15 (npm 11.12) |
 | Styling | Plain CSS |
 | API style | REST + JSON, versioned under `/api/v1/` |
 | Pagination | `LimitOffsetPagination`, default 20, maximum 100 |
@@ -174,6 +210,7 @@ sqlparse==0.6.1
 | Step 3 | Complete | Custom email-based `User` model and manager, admin registration, `.env`, migrations, local superuser |
 | Step 4 | Complete | Register, login, refresh, logout, me, change-password APIs; JWT cookies; CSRF; throttling; pagination; 30 tests |
 | Step 5 | Complete | Forgot/reset password, protected dashboard, expiring single-use reset tokens, refresh-token revocation, 21 new tests |
+| Step 6 | Complete | React + Vite frontend: all auth pages, protected dashboard, profile, 404, session restore, auto refresh, responsive UI, 28 frontend tests |
 
 ### Step 4 details
 
@@ -194,6 +231,44 @@ sqlparse==0.6.1
 - Password change and reset revoke all outstanding refresh tokens.
 - Separate throttles for forgot and reset requests.
 - 21 new tests, bringing the total to 51.
+
+### Step 6 details
+
+- React + Vite frontend in `frontend/`, served on `http://localhost:5173`
+  (`strictPort`, because Django only allows that origin).
+- `src/api/client.js` owns all token handling:
+  - access token in a module variable only (never `localStorage` /
+    `sessionStorage`);
+  - `credentials: "include"` on every request;
+  - CSRF token fetched from `/auth/csrf/`, kept in memory, sent as
+    `X-CSRFToken` on login/refresh/logout; on a CSRF 403 it fetches a fresh
+    token and retries once;
+  - on a 401 from a private request it refreshes **once** (a single shared
+    promise for parallel requests, because refresh rotates the cookie) and
+    retries **once**; if the token was already renewed by another request it
+    retries without refreshing again;
+  - if refresh fails with 401/403 the session is expired locally and the user
+    is sent to `/login` with a message; network errors do not log users out;
+  - DRF errors become `ApiError` with `fieldErrors` for forms; 429 shows the
+    wait time; 5xx never shows raw server details.
+- `AuthProvider` restores the session on load (`POST /auth/refresh/` then
+  `GET /auth/me/`), exposes `user`, `status`, `login`, `logout`,
+  `endSession`, `refreshUser`, and a one-time `flash` message for the login
+  page.
+- After a deliberate logout or password change the next login starts on the
+  dashboard; after a session expiry the user returns to the page they were on.
+- Password change and reset clear the in-memory token and end the session,
+  matching the backend's refresh-token revocation.
+- Reset page reads `uid` + `token` once, then removes them from the address
+  bar so the token is not kept in browser history.
+- Routes: `/login`, `/register`, `/forgot-password` (public only),
+  `/reset-password` (public), `/dashboard`, `/profile`, `/change-password`
+  (protected), `/` → `/dashboard`, `*` → 404.
+- Dashboard shows the API's placeholder totals with a "Preview data" warning
+  and a "Placeholder" badge on every amount, plus a "Coming next" list
+  (not implemented, clearly marked "Not available yet").
+- No income, expense, budget or savings modules were implemented.
+- Backend code was **not** changed in Step 6.
 
 ---
 
@@ -632,9 +707,57 @@ tokens, and refresh-token revocation.
 
 ---
 
+### 9.1 Frontend results (Step 6)
+
+```text
+npm run lint   -> oxlint: 0 warnings, 0 errors
+npm test       -> Test Files 3 passed (3), Tests 28 passed (28)
+npm run build  -> built successfully (JS ~297 kB, ~93 kB gzip; CSS ~21 kB)
+```
+
+| Test file | Tests | Area |
+|---|---:|---|
+| `src/api/client.test.js` | 15 | CSRF header, credentials, memory-only token, refresh + retry, single shared refresh, session expiry, CSRF retry, network errors, session restore, error mapping, throttle messages |
+| `src/utils/validation.test.js` | 4 | Email, password, confirmation, change-password rules |
+| `src/App.test.jsx` | 9 | Route protection, session restore, validation, login/logout, register errors, invalid reset link, 404 |
+
+### 9.2 End-to-end browser verification (Step 6)
+
+Headless Chrome (Playwright, kept outside the repo) against the real Django
+API and the production build. The API server for this check used a **copy**
+of `db.sqlite3` and an 8-second access-token lifetime so automatic refresh
+could be observed. The real database's SHA-256 hash was identical before and
+after (`1|1|1|1` users unchanged).
+
+| Check | Result |
+|---|---|
+| Anonymous visit to `/dashboard` redirects to `/login` | PASS |
+| Registration, then redirect to login with email prefilled | PASS |
+| Duplicate email shows field error | PASS |
+| Wrong password shows "Invalid email or password." | PASS |
+| Login opens dashboard; 5 placeholder amounts labelled | PASS |
+| No tokens in `localStorage`/`sessionStorage`; refresh cookie HttpOnly, SameSite=Lax, path `/api/v1/auth/` | PASS |
+| Page reload restores the session | PASS |
+| Expired access token → 401 → one refresh → request retried → 200 | PASS |
+| Change password logs out all sessions; old password rejected; new works | PASS |
+| Logout blacklists refresh token; protected routes redirect again | PASS |
+| Forgot password shows generic message; console email sent | PASS |
+| Reset link: token removed from address bar; reset succeeds | PASS |
+| Reset link is single-use | PASS |
+| Login with reset password | PASS |
+| 404 page | PASS |
+| Tablet 820×1180: no horizontal overflow, drawer menu works | PASS |
+| Mobile 390×844: dashboard, drawer menu, profile, auth pages fit | PASS |
+| Desktop 1440×900: no horizontal overflow | PASS |
+| Browser console errors (other than expected 401/400 responses) | 0 |
+
+---
+
 ## 10. Git commit history and working tree status
 
 ```text
+92a81c5 feat(frontend): add React authentication and dashboard UI
+8bf3860 docs: add complete Claude Code handover report
 695a03b docs: record Step 5 completion and commit hash
 75fbdb3 feat(auth): add password reset and protected dashboard API
 e5efa8f feat(auth): add JWT authentication API with secure cookies
@@ -680,7 +803,11 @@ git log --oneline -7
    per-request revocation check.
 8. **No reset-link inventory:** requesting multiple reset emails can create
    multiple valid links until one is used or each expires after 15 minutes.
-9. **No frontend yet:** React + Vite has not been created.
+9. **Reset link in the console is encoded:** the console email backend prints
+   the email as quoted-printable, so the link appears with `=3D` instead of `=`
+   and the token wraps onto a second line after a trailing `=`. It must be
+   decoded by hand before use (see README). Suggested fix for a later step,
+   with approval: send a plain 7-bit/8-bit body or log the decoded link.
 10. **No API documentation:** OpenAPI/Swagger documentation is deferred.
 11. **No production hardening yet:** HTTPS, HSTS, SSL redirect, secure cookies,
     SMTP, and deployment settings still need configuration.
@@ -688,6 +815,15 @@ git log --oneline -7
 13. **Minor note:** `UPDATE_LAST_LOGIN` is set, but the custom login view does
     not use SimpleJWT's token-obtain serializer, so API login does not update
     `last_login`. Authorization does not depend on this field.
+14. **Multi-tab refresh race:** the single-flight refresh protects requests
+    inside one tab. Two tabs refreshing at the same instant can race on the
+    rotated cookie; the losing tab is signed out and must log in again.
+15. **Session check on every load:** a first-time visitor's browser shows one
+    expected `401` for `/auth/refresh/` in the network tab.
+16. **Profile is read-only:** there is no backend endpoint to edit profile
+    details yet.
+17. **No cross-browser matrix yet:** automated E2E ran in Chrome only; Safari
+    and Firefox should be checked manually.
 
 ### Recommended future security improvements
 
@@ -708,9 +844,9 @@ git log --oneline -7
 
 | Requirement | Status |
 |---|---|
-| Separate `backend/` and `frontend/` directories | Backend exists; frontend pending |
+| Separate `backend/` and `frontend/` directories | Complete |
 | Django + Django REST Framework backend | Complete |
-| React + Vite frontend | Pending Step 6 |
+| React + Vite frontend | Complete (Step 6) |
 | SQLite locally | Complete |
 | PostgreSQL for future production | Pending future phase |
 | Custom User model with email login | Complete |
@@ -718,7 +854,7 @@ git log --oneline -7
 | Short-lived access token | Complete (15 minutes) |
 | Long-lived refresh token | Complete (7 days) |
 | Refresh token in HttpOnly cookie | Complete |
-| Access token in React memory, never `localStorage` | Backend ready; frontend pending |
+| Access token in React memory, never `localStorage` | Complete (verified in browser) |
 | Logout blacklists refresh token | Complete |
 | Refresh-token rotation | Complete |
 | Token blacklisting | Complete |
@@ -730,7 +866,7 @@ git log --oneline -7
 | Forgot/reset password | Complete |
 | Protected dashboard | Complete |
 | **LimitOffsetPagination** | **Complete: default 20, maximum 100** |
-| Automated tests | Complete: 51 passing |
+| Automated tests | Complete: 51 backend + 28 frontend passing; 19/19 E2E |
 | Beginner-friendly explanations | Maintained in code and docs |
 | Do not modify other projects | Preserved |
 | Approval before next development step | Required |
@@ -872,9 +1008,33 @@ deactivate
 
 ---
 
-## 14. Detailed next steps for the React + Vite frontend
+## 14. React + Vite frontend (Step 6 — completed)
 
-**Do not start this until the user explicitly approves Step 6.**
+**Status: implemented.** The plan below was followed; Section 5 "Step 6
+details" records what was actually built, including additions (Profile page,
+404 page, `PublicOnlyRoute`, token stripped from the reset URL).
+
+### Run the frontend
+
+```bash
+cd ~/Desktop/FinSathi/frontend
+npm install                      # first time only
+cp .env.example .env.local       # first time only
+npm run dev                      # http://localhost:5173
+```
+
+Run the backend in a second terminal (`python manage.py runserver`) and open
+`http://localhost:5173` (not `127.0.0.1`).
+
+Frontend checks:
+
+```bash
+npm run lint
+npm test
+npm run build
+```
+
+The original plan is kept below for reference.
 
 ### 14.1 Scaffold the frontend
 
@@ -1108,7 +1268,8 @@ Read these before changing anything.
     dependencies.
 12. **Do not touch FIRE Nepal, `mydjango`, `myproject`, or any project outside
     FinSathi.**
-13. **Do not start Step 6 until the user explicitly approves it.**
+13. **Step 6 is complete. Do not start Step 7 until the user has manually
+    verified Step 6 and explicitly approves Step 7.**
 14. **Stop any development server you start** when finished, or leave only one
     clearly documented server running.
 15. **Commit logical changes** with clear messages. Do not rewrite Git history.
@@ -1134,4 +1295,7 @@ Read these before changing anything.
 - [x] Handover documentation written
 - [x] Development server stopped safely
 - [x] Final Git status verified clean
-- [ ] Step 6 React frontend — **not started; waiting for approval**
+- [x] Step 6 React frontend — complete (lint clean, 28 tests, build, 19/19 E2E)
+- [x] Backend still passes all 51 tests after Step 6
+- [x] Real database unchanged during Step 6 verification
+- [ ] Step 7 — **not started; waiting for manual verification and approval**
