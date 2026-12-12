@@ -1,0 +1,463 @@
+/* ==========================================================================
+   Layouts: authentication pages and the signed-in app shell
+   ========================================================================== */
+
+/* ---- Auth layout --------------------------------------------------------- */
+.auth-layout {
+  display: grid;
+  grid-template-columns: minmax(360px, 5fr) 7fr;
+  min-height: 100vh;
+}
+
+.auth-brand {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--space-10);
+  padding: var(--space-10) var(--space-10) var(--space-8);
+  overflow: hidden;
+  color: var(--color-ink-text);
+  background:
+    radial-gradient(circle at 15% 10%, rgba(20, 184, 166, 0.35), transparent 45%),
+    radial-gradient(circle at 90% 85%, rgba(245, 158, 11, 0.18), transparent 40%),
+    linear-gradient(160deg, var(--color-ink-2), var(--color-ink));
+}
+
+.auth-brand__content {
+  max-width: 420px;
+}
+
+.auth-brand__title {
+  font-size: 2.1rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: #fff;
+}
+
+.auth-brand__subtitle {
+  margin-top: var(--space-4);
+  font-size: var(--text-lg);
+  color: var(--color-ink-text);
+}
+
+.auth-brand__list {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-8);
+}
+
+.auth-brand__list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--text-sm);
+}
+
+.auth-brand__icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--radius-sm);
+  color: #5eead4;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.auth-brand__footer {
+  font-size: var(--text-xs);
+  color: rgba(201, 214, 222, 0.7);
+}
+
+.auth-main {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: var(--space-6);
+  padding: var(--space-10) var(--space-6);
+}
+
+.auth-main__logo {
+  display: none;
+}
+
+.auth-card {
+  display: grid;
+  gap: var(--space-6);
+  width: 100%;
+  max-width: 440px;
+  padding: var(--space-8);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-xl);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-md);
+}
+
+.auth-card__header {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.auth-card__title {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+}
+
+.auth-card__subtitle {
+  color: var(--color-text-muted);
+}
+
+.auth-card__footer {
+  font-size: var(--text-sm);
+  text-align: center;
+  color: var(--color-text-muted);
+}
+
+.auth-success {
+  display: grid;
+  gap: var(--space-4);
+  justify-items: center;
+  text-align: center;
+}
+
+.auth-success .alert {
+  text-align: left;
+}
+
+.auth-success__icon {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+@media (max-width: 960px) {
+  .auth-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-brand {
+    display: none;
+  }
+
+  .auth-main {
+    align-content: start;
+    padding-top: var(--space-10);
+    background:
+      radial-gradient(circle at 50% -20%, rgba(20, 184, 166, 0.16), transparent 55%),
+      var(--color-bg);
+  }
+
+  .auth-main__logo {
+    display: block;
+  }
+}
+
+@media (max-width: 480px) {
+  .auth-main {
+    padding: var(--space-8) var(--space-4);
+  }
+
+  .auth-card {
+    padding: var(--space-6) var(--space-5);
+    border-radius: var(--radius-lg);
+  }
+
+  .auth-card__title {
+    font-size: var(--text-xl);
+  }
+}
+
+/* ---- App shell ----------------------------------------------------------- */
+.app-layout {
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  min-height: 100vh;
+}
+
+.skip-link {
+  position: absolute;
+  top: -100px;
+  left: var(--space-4);
+  z-index: 100;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-sm);
+  color: #fff;
+  background: var(--color-primary);
+}
+
+.skip-link:focus {
+  top: var(--space-4);
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  padding: var(--space-6) var(--space-4);
+  overflow-y: auto;
+  color: var(--color-ink-text);
+  background: linear-gradient(180deg, var(--color-ink-2), var(--color-ink));
+}
+
+.sidebar__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-2);
+}
+
+.sidebar__close {
+  display: none;
+  color: #fff;
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.sidebar__close:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.sidebar__nav {
+  flex: 1;
+  margin-top: var(--space-8);
+}
+
+.sidebar__nav ul {
+  display: grid;
+  gap: 2px;
+}
+
+.sidebar__section {
+  margin: var(--space-6) var(--space-3) var(--space-2);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(201, 214, 222, 0.55);
+}
+
+.sidebar__section:first-child {
+  margin-top: 0;
+}
+
+.sidebar__link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 42px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  transition:
+    background-color var(--transition),
+    color var(--transition);
+}
+
+.sidebar__link:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.sidebar__link.active {
+  color: #fff;
+  background: rgba(20, 184, 166, 0.18);
+  box-shadow: inset 3px 0 0 #2dd4bf;
+}
+
+.sidebar__link.active .icon {
+  color: #5eead4;
+}
+
+.sidebar__link--disabled,
+.sidebar__link--disabled:hover {
+  cursor: default;
+  color: rgba(201, 214, 222, 0.5);
+  background: transparent;
+}
+
+.sidebar__link--disabled .badge {
+  margin-left: auto;
+  color: rgba(201, 214, 222, 0.6);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.sidebar__footer {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.sidebar__user {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: 0 var(--space-2);
+}
+
+.sidebar__user-text {
+  display: grid;
+  min-width: 0;
+}
+
+.sidebar__user-name,
+.sidebar__user-email {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar__user-name {
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: #fff;
+}
+
+.sidebar__user-email {
+  font-size: var(--text-xs);
+  color: rgba(201, 214, 222, 0.7);
+}
+
+.sidebar__logout {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 42px;
+  padding: 0 var(--space-3);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  color: var(--color-ink-text);
+  background: transparent;
+}
+
+.sidebar__logout:hover:not(:disabled) {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.sidebar__logout:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.sidebar-backdrop {
+  display: none;
+}
+
+.app-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  height: var(--topbar-height);
+  padding: 0 var(--space-8);
+  border-bottom: 1px solid var(--color-border);
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: saturate(180%) blur(10px);
+}
+
+.topbar__menu,
+.topbar__brand {
+  display: none;
+}
+
+.topbar__spacer {
+  flex: 1;
+}
+
+.topbar__profile {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border-radius: 999px;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.topbar__profile:hover {
+  background: var(--color-surface-muted);
+}
+
+.app-content {
+  flex: 1;
+  padding: var(--space-8);
+}
+
+.app-content:focus {
+  outline: none;
+}
+
+/* Tablet and mobile: the sidebar becomes a slide-in drawer. */
+@media (max-width: 1024px) {
+  .app-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 50;
+    width: min(300px, 86vw);
+    transform: translateX(-100%);
+    transition: transform 220ms ease;
+    visibility: hidden;
+  }
+
+  .app-layout--menu-open .sidebar {
+    transform: translateX(0);
+    visibility: visible;
+    box-shadow: var(--shadow-lg);
+  }
+
+  .sidebar__close {
+    display: inline-grid;
+  }
+
+  .sidebar-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: block;
+    background: rgba(11, 29, 38, 0.5);
+  }
+
+  .topbar {
+    padding: 0 var(--space-4);
+  }
+
+  .topbar__menu,
+  .topbar__brand {
+    display: inline-flex;
+  }
+
+  .app-content {
+    padding: var(--space-6) var(--space-4);
+  }
+}
+
+@media (max-width: 560px) {
+  .topbar__name {
+    display: none;
+  }
+}
