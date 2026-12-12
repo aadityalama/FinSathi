@@ -56,20 +56,31 @@ and financial reports.
 
 ## Local development
 
-Setup instructions will be added as the backend and frontend are built.
-
-Planned commands:
+### Backend (Django)
 
 ```bash
-# Backend
 cd backend
 source myenv/bin/activate
 python -m pip install -r requirements.txt
-cp .env.example .env
-python manage.py migrate
-python manage.py runserver
 
-# Frontend (separate terminal)
+# First time only: create your local environment file and set a secret key
+cp .env.example .env
+python -c "from django.core.management.utils import get_random_secret_key; print(get_random_secret_key())"
+# paste the generated key into DJANGO_SECRET_KEY inside .env
+
+python manage.py migrate
+python manage.py createsuperuser   # email + password, no username
+python manage.py runserver
+```
+
+The API will be available at `http://127.0.0.1:8000/` and the admin at
+`http://127.0.0.1:8000/admin/`.
+
+### Frontend (React)
+
+The frontend is created in a later step:
+
+```bash
 cd frontend
 npm install
 npm run dev
@@ -77,5 +88,13 @@ npm run dev
 
 ## Status
 
-Step 0 (repository and root files) and Step 1 (backend dependencies) completed.
-The Django project itself is created in the next step.
+Completed:
+
+- Step 0: Git repository, root files, environment template.
+- Step 1: Backend dependencies installed in `backend/myenv`.
+- Step 2: Django project `config` and app `accounts`.
+- Step 3: Custom email-based `User` model, manager, admin, settings,
+  migrations, and superuser verification.
+
+Next: authentication API endpoints (register, login, logout, change password,
+forgot/reset password) and the protected dashboard.
