@@ -10,7 +10,9 @@
 **Frontend status:** Complete (Step 6)
 **Development server at handover:** Stopped (port 8000 free)
 **Working tree at handover:** Clean
-**Next gate:** Wait for the user's manual verification and explicit approval before starting Step 7
+**Manual verification:** Passed (confirmed by the developer, 13 December 2026)
+**Submission status:** Prepared for GitHub; not pushed (no remote configured yet)
+**Next gate:** Wait for explicit approval before pushing to GitHub or starting Step 7
 
 This document is the complete hand-off report for continuing FinSathi in Claude
 Code. It contains **no passwords, secret keys, authentication tokens, or reset
@@ -730,6 +732,9 @@ npm run build  -> built successfully (JS ~297 kB, ~93 kB gzip; CSS ~21 kB)
 
 ### 9.2 End-to-end browser verification (Step 6)
 
+(Results below are from the automated browser run; manual results are in
+Section 9.3.)
+
 Headless Chrome (Playwright, kept outside the repo) against the real Django
 API and the production build. The API server for this check used a **copy**
 of `db.sqlite3` and an 8-second access-token lifetime so automatic refresh
@@ -758,11 +763,31 @@ after (`1|1|1|1` users unchanged).
 | Desktop 1440×900: no horizontal overflow | PASS |
 | Browser console errors (other than expected 401/400 responses) | 0 |
 
+### 9.3 Manual verification by the developer (13 December 2026)
+
+Both servers were run locally (`runserver` on port 8000 with the real
+database, `npm run dev` on port 5173) and the developer tested the app by hand
+in the browser. Result reported by the developer: **all successful**.
+
+| Feature tested manually | Result |
+|---|---|
+| Login | PASS |
+| Logout | PASS |
+| Profile page | PASS |
+| Change password | PASS |
+| Forgot password (reset email printed by the console backend) | PASS |
+| Reset password using the link copied from the console | PASS |
+
+The reset link was copied directly from the console output (plain one-line
+link), confirming the reset-email encoding fix.
+
 ---
 
 ## 10. Git commit history and working tree status
 
 ```text
+4ea47fa fix(auth): send password-reset email as readable plain text
+2e53a76 docs: record Step 6 frontend completion and verification
 92a81c5 feat(frontend): add React authentication and dashboard UI
 8bf3860 docs: add complete Claude Code handover report
 695a03b docs: record Step 5 completion and commit hash
@@ -787,6 +812,27 @@ git log --oneline -7
 ```
 
 ---
+
+### 10.1 Submission-readiness audit (13 December 2026)
+
+Checked before preparing the GitHub submission:
+
+| Check | Result |
+|---|---|
+| Paths ever committed (all history) matching `.env`, `*.sqlite3`, logs, `myenv/`, `venv/`, `node_modules/`, `dist/`, `__pycache__`, keys | Only `backend/.env.example` and `frontend/.env.example` (safe templates) |
+| Real `DJANGO_SECRET_KEY` from `backend/.env` anywhere in history | Not found |
+| Other `.env` values in history | Only non-secret defaults that are identical to `.env.example` |
+| JWT access/refresh tokens, reset tokens, API keys in history | None found |
+| Superuser email in history | Not found |
+| Passwords in history | Only obvious test fixtures in `accounts/tests.py` and frontend tests |
+| `git check-ignore` for `backend/.env`, `backend/db.sqlite3`, `backend/myenv/`, `frontend/node_modules/`, `frontend/dist/`, `frontend/.env.local`, `*.log`, `__pycache__/`, `.DS_Store` | All ignored |
+| Server logs | Kept outside the repository; none tracked |
+| Git remote | **None configured** (`git remote -v` is empty) |
+| Branch | `main` only; history linear, never rewritten |
+
+Note: commits are authored with the developer's personal email address,
+which becomes visible on GitHub once pushed. This is normal for Git; GitHub
+also offers a private "noreply" address for future commits if preferred.
 
 ## 11. Known limitations and pending security improvements
 
@@ -817,7 +863,8 @@ git log --oneline -7
 10. **No API documentation:** OpenAPI/Swagger documentation is deferred.
 11. **No production hardening yet:** HTTPS, HSTS, SSL redirect, secure cookies,
     SMTP, and deployment settings still need configuration.
-12. **No GitHub remote:** the repository currently exists only locally.
+12. **No GitHub remote:** the repository currently exists only locally. A
+    remote will be added and pushed only after the developer approves.
 13. **Minor note:** `UPDATE_LAST_LOGIN` is set, but the custom login view does
     not use SimpleJWT's token-obtain serializer, so API login does not update
     `last_login`. Authorization does not depend on this field.
@@ -1304,4 +1351,8 @@ Read these before changing anything.
 - [x] Step 6 React frontend — complete (lint clean, 28 tests, build, 19/19 E2E)
 - [x] Backend passes all 53 tests after Step 6 (51 original + 2 for the reset-email fix)
 - [x] Real database unchanged during Step 6 verification
-- [ ] Step 7 — **not started; waiting for manual verification and approval**
+- [x] Manual verification of Step 6 by the developer — passed
+- [x] Repository audited for secrets and ignored files (Section 10.1)
+- [x] README contains setup instructions and full API documentation
+- [ ] Push to GitHub — **waiting for approval** (no remote configured)
+- [ ] Step 7 — **not started; waiting for approval**
