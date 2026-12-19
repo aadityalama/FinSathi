@@ -7,12 +7,43 @@ export function formatCurrency(amount, currency = 'NPR') {
       style: 'currency',
       currency,
       currencyDisplay: 'code',
-      minimumFractionDigits: 2,
+      minimumFractionDigits: 0,
       maximumFractionDigits: 2,
-    }).format(value)
+    })
+      .format(value)
+      .replace(/ /g, ' ')
   } catch {
     return `${currency} ${value.toFixed(2)}`
   }
+}
+
+/** Whole-number amount with Indian/Nepali digit grouping, e.g. 125000 → "1,25,000". */
+export function formatNumber(amount) {
+  return new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 }).format(Number(amount) || 0)
+}
+
+/** "Sunday, 14 Dec 2026" */
+export function formatLongDate(date = new Date()) {
+  return new Intl.DateTimeFormat('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(date)
+}
+
+/** "December 2026" */
+export function formatMonthYear(date = new Date()) {
+  return new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric' }).format(date)
+}
+
+/** Short month names for the last `count` months, oldest first. */
+export function lastMonths(count, date = new Date()) {
+  return Array.from({ length: count }, (_, index) => {
+    const month = new Date(date.getFullYear(), date.getMonth() - (count - 1 - index), 1)
+    // Figma uses 3-letter labels; en-GB would give "Sept".
+    return new Intl.DateTimeFormat('en-GB', { month: 'short' }).format(month).slice(0, 3)
+  })
 }
 
 export function formatDate(isoString) {

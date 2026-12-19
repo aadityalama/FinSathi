@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -54,9 +54,108 @@ describe('FinSathi app', () => {
 
     renderApp('/dashboard')
 
-    expect(await screen.findByRole('heading', { name: 'Welcome, Asha' })).toBeInTheDocument()
-    expect(await screen.findAllByText('Placeholder')).toHaveLength(5)
+    expect(await screen.findByRole('heading', { name: 'Welcome back, Asha' })).toBeInTheDocument()
+    // Hero badge renders while loading; the 4 stat-card badges appear once data arrives.
+    await waitFor(() => expect(screen.getAllByText('Placeholder')).toHaveLength(5))
     expect(screen.getByText(/All amounts below are placeholders/)).toBeInTheDocument()
+  })
+
+  it('shows real API totals and labels every sample section as demo data', async () => {
+    mockFetch({
+      'GET /auth/csrf/': csrfOk,
+      'POST /auth/refresh/': () => jsonResponse(200, { access: 'restored' }),
+      'GET /auth/me/': () => jsonResponse(200, TEST_USER),
+      'GET /dashboard/': () =>
+        jsonResponse(200, { ...DASHBOARD, summary: { ...DASHBOARD.summary, balance: 1234 } }),
+    })
+
+    renderApp('/dashboard')
+
+    // The balance comes from GET /dashboard/, not from the design samples.
+    expect(await screen.findByText('NPR 1,234')).toBeInTheDocument()
+    // Cash flow, transactions, spending and budgets are all marked as samples.
+    expect(screen.getAllByText('Demo data')).toHaveLength(4)
+    expect(screen.getByRole('table', { name: 'Sample transactions' })).toBeInTheDocument()
+    // Unavailable features are labelled, not linked.
+    expect(screen.getAllByText('Soon')).toHaveLength(4)
+    expect(screen.getByRole('button', { name: 'Notifications (coming soon)' })).toBeDisabled()
+  })
+
+  it('shows mobile page dots for the summary cards and marks the selected one', async () => {
+    const user = userEvent.setup()
+    mockFetch({
+      'GET /auth/csrf/': csrfOk,
+      'POST /auth/refresh/': () => jsonResponse(200, { access: 'restored' }),
+      'GET /auth/me/': () => jsonResponse(200, TEST_USER),
+      'GET /dashboard/': () => jsonResponse(200, DASHBOARD),
+    })
+
+    renderApp('/dashboard')
+    await screen.findByRole('heading', { name: 'Welcome back, Asha' })
+
+    const dots = within(screen.getByRole('group', { name: 'Summary card pages' })).getAllByRole('button')
+    expect(dots).toHaveLength(4)
+    expect(dots[0]).toHaveAttribute('aria-current', 'true')
+
+    await user.click(screen.getByRole('button', { name: 'Show Monthly budget (3 of 4)' }))
+    expect(dots[2]).toHaveAttribute('aria-current', 'true')
+    expect(dots[0]).not.toHaveAttribute('aria-current')
+  })
+
+  it('shows brand benefits on the sign-in screen instead of a sample balance', async () => {
+    mockFetch({
+      'GET /auth/csrf/': csrfOk,
+      'POST /auth/refresh/': () => jsonResponse(401, { detail: 'No refresh token.' }),
+    })
+
+    renderApp('/login')
+    await screen.findByRole('heading', { name: 'Welcome back' })
+
+    expect(screen.getByText('Secure by design')).toBeInTheDocument()
+    expect(screen.queryByText(/56,160/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Demo data')).not.toBeInTheDocument()
+  })
+
+  it('switches between light and dark mode and remembers the choice', async () => {
+    const user = userEvent.setup()
+    document.documentElement.dataset.theme = 'light'
+    mockFetch({
+      'GET /auth/csrf/': csrfOk,
+      'POST /auth/refresh/': () => jsonResponse(200, { access: 'restored' }),
+      'GET /auth/me/': () => jsonResponse(200, TEST_USER),
+      'GET /dashboard/': () => jsonResponse(200, DASHBOARD),
+    })
+    renderApp('/dashboard')
+    await screen.findByRole('heading', { name: 'Welcome back, Asha' })
+
+    await user.click(screen.getByRole('button', { name: 'Switch to dark mode' }))
+
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(window.localStorage.getItem('finsathi-theme')).toBe('dark')
+    expect(screen.getByRole('button', { name: 'Switch to light mode' })).toBeInTheDocument()
+
+    window.localStorage.clear()
+    document.documentElement.dataset.theme = 'light'
+  })
+
+  it('opens and closes the mobile menu', async () => {
+    const user = userEvent.setup()
+    mockFetch({
+      'GET /auth/csrf/': csrfOk,
+      'POST /auth/refresh/': () => jsonResponse(200, { access: 'restored' }),
+      'GET /auth/me/': () => jsonResponse(200, TEST_USER),
+      'GET /dashboard/': () => jsonResponse(200, DASHBOARD),
+    })
+    renderApp('/dashboard')
+    await screen.findByRole('heading', { name: 'Welcome back, Asha' })
+
+    const menuButton = screen.getByRole('button', { name: 'Open menu' })
+    await user.click(menuButton)
+    expect(menuButton).toHaveAttribute('aria-expanded', 'true')
+
+    await user.keyboard('{Escape}')
+    expect(menuButton).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('button', { name: 'Close menu' })).not.toBeInTheDocument()
   })
 
   it('shows client-side validation errors before calling the API', async () => {
@@ -65,7 +164,7 @@ describe('FinSathi app', () => {
     renderApp('/login')
     await screen.findByRole('heading', { name: 'Welcome back' })
 
-    await user.click(screen.getByRole('button', { name: 'Log in' }))
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
     expect(screen.getByText('Email is required.')).toBeInTheDocument()
     expect(screen.getByLabelText('Email address')).toHaveAttribute('aria-invalid', 'true')
@@ -84,7 +183,7 @@ describe('FinSathi app', () => {
 
     await user.type(screen.getByLabelText('Email address'), 'asha@example.com')
     await user.type(screen.getByLabelText('Password'), 'wrong-password')
-    await user.click(screen.getByRole('button', { name: 'Log in' }))
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Invalid email or password.')
   })
@@ -102,9 +201,9 @@ describe('FinSathi app', () => {
 
     await user.type(screen.getByLabelText('Email address'), 'asha@example.com')
     await user.type(screen.getByLabelText('Password'), 'Kathmandu#2026')
-    await user.click(screen.getByRole('button', { name: 'Log in' }))
+    await user.click(screen.getByRole('button', { name: 'Sign in' }))
 
-    expect(await screen.findByRole('heading', { name: 'Welcome, Asha' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Welcome back, Asha' })).toBeInTheDocument()
     expect(window.localStorage.length).toBe(0)
     expect(window.sessionStorage.length).toBe(0)
   })
@@ -119,7 +218,7 @@ describe('FinSathi app', () => {
       'POST /auth/logout/': () => jsonResponse(200, { detail: 'Logged out successfully.' }),
     })
     renderApp('/dashboard')
-    await screen.findByRole('heading', { name: 'Welcome, Asha' })
+    await screen.findByRole('heading', { name: 'Welcome back, Asha' })
 
     await user.click(screen.getByRole('button', { name: 'Log out' }))
 
@@ -160,6 +259,6 @@ describe('FinSathi app', () => {
     renderApp('/this-page-does-not-exist')
 
     expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('link', { name: /Go to log in/ })).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByRole('link', { name: /Go to sign in/ })).toBeInTheDocument())
   })
 })

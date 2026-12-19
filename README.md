@@ -155,7 +155,7 @@ Frontend (from `frontend/`):
 | Command | What it does |
 |---|---|
 | `npm run lint` | Lint with oxlint |
-| `npm test` | Run the Vitest + Testing Library suite (28 tests) |
+| `npm test` | Run the Vitest + Testing Library suite (33 tests) |
 | `npm run build` | Production build into `frontend/dist/` |
 | `npm run preview` | Serve the production build on port 5173 |
 
@@ -432,6 +432,14 @@ Completed:
   copied directly (53 backend tests).
 - Manual verification by the developer: login, logout, profile, change
   password, forgot password and reset password all confirmed working.
+- UI redesign: the frontend now follows the finalized FinSathi Figma design
+  system — Light and Dark mode (follows the OS until toggled), self-hosted
+  Inter / Fraunces / JetBrains Mono fonts, an ink sidebar with a mobile
+  drawer, a password-strength guide, and a redesigned dashboard. Dashboard
+  totals come from the API and are labelled "Placeholder"; charts,
+  transactions and budgets are clearly labelled "Demo data" until those
+  modules exist. 33 frontend tests, 53 backend tests, 0 axe accessibility
+  violations.
 
 Phase 1 (authentication) is complete on both backend and frontend. See
 `DEVELOPMENT_PROGRESS.md` for the detailed development log and test results.

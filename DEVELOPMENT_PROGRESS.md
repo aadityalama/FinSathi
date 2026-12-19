@@ -529,7 +529,7 @@ not to every API request.
 
 ### 7.5 CORS
 
-- Allowed origin: `http://localhost:5173` by default, from
+- Allowed origin: [`http://localhost:5173](http://localhost:5173)` by default, from
   `DJANGO_FRONTEND_URL`.
 - Credentials are allowed.
 - `X-CSRFToken` is allowed.
@@ -1014,7 +1014,7 @@ python manage.py showmigrations accounts token_blacklist
 python manage.py runserver
 ```
 
-- API: `http://127.0.0.1:8000/`
+- API: `//127.0.0.1:8000http:/`
 - Admin: `http://127.0.0.1:8000/admin/`
 - For React cookie compatibility, the frontend can also use
   `http://localhost:8000/api/v1`.
@@ -1356,3 +1356,270 @@ Read these before changing anything.
 - [x] README contains setup instructions and full API documentation
 - [ ] Push to GitHub — **waiting for approval** (no remote configured)
 - [ ] Step 7 — **not started; waiting for approval**
+- [x] Figma → React implementation — **implemented and verified 15 Dec 2026, awaiting developer review (see Section 17)**
+
+---
+
+## 17. Figma design → React implementation (VERIFIED 15 Dec 2026 — awaiting developer review)
+
+**Status: implemented (14 Dec) and verified (15 Dec). All changes are still
+uncommitted in the working tree on `main` (HEAD `eb5e64e`). Nothing committed,
+pushed or deployed. Waiting for the developer's manual review and approval.**
+
+Approved by the developer on 14 Dec 2026: implement the finalized Figma design
+("FinSathi — Product Design System",
+https://www.figma.com/design/SSvPPqeb8INj4xNYTflTh4) in the existing React app.
+Backend, database, auth security and API contracts are unchanged. Step 7 is
+**not** started.
+
+### 17.1 Completed work
+
+Figma (before implementation, approved by the developer):
+- One "Color" variable collection with Light + Dark modes; all 7 design-review
+  items fixed; contrast audit 0 failures (1,260 text layers); 10 review PNGs in
+  `~/Desktop/FinSathi-Design-Review/` (outside Git).
+- New tokens: `sidebar/text-brand`, `sidebar/badge-text`, `sidebar/glow`, `text/accent`.
+
+React (frontend only):
+- **Design tokens** — `src/styles/base.css` rewritten: every Figma colour token
+  for Light and Dark (`:root[data-theme='dark']`), Figma text styles as
+  `.t-*` classes, Dimension tokens, Elevation/Focus effects.
+- **Fonts** — self-hosted npm packages `@fontsource-variable/inter`,
+  `@fontsource-variable/fraunces`, `@fontsource/jetbrains-mono` (added to
+  `package.json`; `npm install` reported 0 vulnerabilities). No third-party
+  font requests.
+- **Light/Dark mode** — `src/theme/theme.js` (`useTheme`) +
+  `src/components/ThemeToggle.jsx`; inline script in `index.html` applies the
+  theme before first paint. Follows the OS setting; only an explicit toggle is
+  saved (`localStorage` key `finsathi-theme` — a display preference, no
+  account data or tokens).
+- **Components restyled/added** — Button, icon button, Badge (7 tones + dot +
+  sidebar tone), Alert, FormField (+ `showStrength`), new
+  `PasswordStrength.jsx` + `utils/passwordStrength.js` (visual guide only;
+  Django validators stay authoritative), StatCard, Logo, PageHeader (theme
+  toggle on every app page), new `Ridge.jsx` motif, new icons (bell, moon, sun).
+- **Layouts** — `AuthLayout` (ink brand panel, glow, ridge, demo-labelled
+  teaser; tablet/mobile: logo, card, ridge, footer). `AppLayout` (264px ink
+  sidebar ≥1024px with marigold active indicator and undimmed "Soon" badges;
+  tablet/mobile 64px app bar + 296px drawer, 56% scrim, dark close button,
+  Escape closes, focus moves to close button and back).
+- **Pages** — Login, Register, Forgot password (+ "Check your inbox" with a
+  working Resend), Reset password (+ invalid-link state), Dashboard, Profile,
+  Change password (+ Cancel, tips card), 404 — all rebuilt to the Figma layouts.
+- **Real vs demo data** — Dashboard totals (balance, income, expenses, budget,
+  savings goal) come only from `GET /dashboard/` and are badged
+  "Placeholder". Cash-flow chart, transactions, spending donut and budgets
+  have no API yet, so they show the Figma sample values from
+  `src/pages/dashboardSamples.js`, each card badged **"Demo data"** with
+  "sample data" subtitles. Unavailable features (Income, Expenses, Budgets,
+  Savings goals, Notifications) are labelled "Soon"/"coming soon" and are not links.
+- **Copy kept truthful to the backend** — reset links "expire in 15 minutes"
+  (`PASSWORD_RESET_TIMEOUT`), password rules = 8+ chars (Figma said "1 hour"
+  and "12+"; the backend values were used).
+- **Tests updated** (`src/App.test.jsx`) to the Figma copy: button "Sign in"
+  (was "Log in"), heading "Welcome back, Asha" (was "Welcome, Asha"), 404
+  link "Go to sign in". **3 new tests**: real totals + all samples labelled
+  "Demo data"; theme toggle switches `data-theme` and saves the choice;
+  mobile menu opens and closes with Escape.
+- Lint: the 3 oxlint warnings found were fixed (donut offsets precomputed,
+  strength scoring moved to a util, route-change effect removed).
+
+### 17.2 Verification results (15 Dec 2026)
+
+**iCloud blocker resolved.** 9,951 files were "dataless" (offloaded).
+`brctl download` did not start the download, so files were materialised by
+reading them: project source first (102 files, 47 s), `backend/myenv` in place
+(not recreated, per the do-not-modify rule), and `frontend/node_modules` was
+reinstalled from the existing lock file with `npm ci` (10 s, 0 vulnerabilities).
+`db.sqlite3` and `.env` were only downloaded, never modified.
+
+Automated checks (final run, after all fixes):
+
+| Check | Result |
+|---|---|
+| `npm run lint` (oxlint) | exit 0, no warnings |
+| `npm test` (Vitest) | **31 / 31 passed** (3 files), stable across 3 consecutive runs |
+| `npm run build` | exit 0 — JS 316.2 kB (97.8 kB gzip), CSS 58.9 kB (21.5 kB gzip) |
+| `python manage.py check` | no issues |
+| `python manage.py test accounts` | **53 / 53 passed** (OK, 122 s) — backend code unchanged |
+| `makemigrations --check --dry-run` | No changes detected |
+| axe-core accessibility audit (WCAG 2.0/2.1 A + AA + best practice), 8 pages × Light/Dark × 1440/390 px | **0 violations** |
+
+End-to-end browser checks against the **real** local backend (Playwright driving
+the installed Chrome, scripts kept outside the repo), using throwaway accounts
+`qa-e2e-…@example.com` — the admin account was never used:
+
+| Flow | Result |
+|---|---|
+| Protected routes `/dashboard`, `/profile`, `/change-password` while signed out → `/login` | PASS |
+| Register (strength meter shown) → redirected to sign in with "Please sign in" | PASS |
+| Register with an existing email → field error, stays on page | PASS |
+| Login → dashboard "Welcome back, QA" | PASS |
+| Dashboard API: `GET /dashboard/ 200`; 4 stat values + hero from API (NPR 0); 5 "Placeholder" + 4 "Demo data" badges | PASS |
+| Session restore on reload: `POST /auth/refresh/ 200` → `GET /auth/me/ 200` | PASS |
+| Expired access token: forced `401` → `POST /auth/refresh/ 200` → retried `GET /dashboard/ 200`, user stays signed in | PASS |
+| Profile shows the real name/email from `GET /auth/me/` | PASS |
+| Light/Dark toggle switches `data-theme` and survives reload | PASS |
+| Mobile (390 px) drawer: opens, Escape closes, focus returns to "Open menu", navigating closes it | PASS |
+| Change password: wrong current password rejected; success signs out everywhere → `/login`; old password fails; new password works | PASS |
+| Logout → `/login`; after reload `/dashboard` still redirects (refresh cookie revoked) | PASS |
+| Forgot password: "Check your inbox"; same neutral message for an unknown email; link printed in Django console | PASS |
+| Reset link: token removed from the address bar; new password accepted → sign in with success message | PASS |
+| Reusing the same reset link → "Reset link not valid" | PASS |
+| Sign in with the reset password, then log out | PASS |
+| 404 page; no JavaScript errors during any run | PASS |
+
+Visual comparison with the Figma review exports (desktop 1440, tablet 834,
+mobile 390; Light + Dark) — fixes made on 15 Dec:
+
+1. **Buttons with icons wrapped** the icon onto a second line (Sign in, Create
+   account, Send reset link, Update password, Refresh). `.btn > span` is now an
+   inline flex row (`components.css`).
+2. **Mobile dashboard scrolled sideways by 438 px** — the `.page` grid column
+   grew to the stat-card scroller's width. Fixed with
+   `grid-template-columns: minmax(0, 1fr)` (`pages.css`).
+3. Mobile stat-card scroller snapped to the screen edge instead of the page
+   margin — added `scroll-padding-inline`.
+4. Mobile spending donut: "NPR 92,340" overflowed the ring — smaller centre text
+   on mobile, as in the Figma mobile frame.
+5. Cash-flow month label showed "Sept" (en-GB); now 3 letters like Figma ("Sep")
+   (`utils/format.js`).
+6. Auth brand-panel glow and dashboard hero glow repositioned/enlarged to match
+   the Figma glow (top-centre, broad).
+7. Mobile/tablet auth ridge motif was nearly invisible (opacity 0.22 → 0.6).
+8. Account-security card: "Change password" now sits under the checklist
+   (Figma) instead of being pushed to the card bottom.
+9. Accessibility: the mobile stat-card scroller is now keyboard-focusable
+   (`role="region"`, `aria-label="Summary cards"`, `tabIndex=0`, focus ring).
+10. Test fix: "restores the session" asserted the 5 "Placeholder" badges as
+    soon as the first one appeared (race with loading skeletons). It now waits
+    for the same assertion (`waitFor`) — the expectation itself is unchanged.
+
+All 7 corrected Figma review items are present in the build (sidebar "Soon"
+badges undimmed with marigold text, accent-badge and teaser contrast tokens,
+hero glow pinned to `sidebar/glow` in dark mode, "Last 7 entries" subtitle,
+56% drawer scrim, hero figures spacing).
+
+Intentional differences from Figma (kept on purpose):
+- Real API values (NPR 0, "Placeholder") instead of Figma's sample totals;
+  Figma's alert text is replaced by the truthful "Preview data" alert.
+- Copy follows the backend: reset links expire in 15 minutes, passwords need
+  8+ characters (Figma said 1 hour / 12+).
+- Mobile page header keeps the theme toggle, notifications and Refresh
+  buttons (the Figma mobile frame omits them) so theme and refresh stay usable.
+
+### 17.3 Remaining issues
+
+1. **iCloud keeps evicting files — caused a blank screen on 15 Dec.**
+   Confirmed root cause: iCloud "Optimise Mac Storage" is on
+   (`defaults read com.apple.bird` → `optimize-storage = 1`). It offloaded
+   unchanged source files (e.g. `src/components/Spinner.jsx`); Vite's watcher
+   treated the eviction as an edit, re-read the file while it was still
+   offloaded, and served it as an **empty module**. `Button` imports `Spinner`,
+   so the app crashed before React rendered (`Spinner.jsx doesn't provide an
+   export named 'default'`) → blank page. Fixed by re-downloading all files,
+   `npm ci`, and restarting Vite; then verified in Chrome and Firefox (6/6
+   reloads of `/login` and `/dashboard` each, no errors). It will recur until
+   the folder is kept downloaded (Finder → right-click `FinSathi` → "Keep
+   Downloaded", or turn off Optimise Mac Storage) — developer's choice.
+   Earlier note: minutes after verification, ~300
+   `node_modules` files were offloaded again. It did not break the final runs,
+   but it can make servers/tests hang later. Check with
+   `find backend frontend -flags +dataless | wc -l`; fix by reading the files or
+   `npm ci`. A permanent fix (moving the project out of the iCloud-synced
+   Desktop, or excluding the dependency folders) needs the developer's approval.
+2. Mobile stat-card page-indicator dots from Figma are not implemented.
+3. The auth brand-panel teaser ("NPR 56,160 ▲ 12.4%") is Figma demo content,
+   labelled "Demo data" — confirm the developer wants to keep it.
+4. Two throwaway test accounts were created in the local database
+   (`qa-e2e-1797334767681@example.com`, `qa-e2e-1797335260391@example.com`).
+   Admin account untouched (1 superuser, 4 users total). They can be deleted on
+   request.
+
+### 17.4 Next steps
+
+1. Developer reviews http://localhost:5173 (both servers left running).
+2. On approval: commit the frontend changes (no push without approval).
+3. Optional, on request: page dots, delete the QA accounts, fix iCloud syncing.
+4. Do not start Step 7 until the developer approves.
+
+---
+
+## 18. Premium UI/UX refinement (15 Dec 2026 — awaiting developer review)
+
+Approved by the developer after manual review: refine the existing React
+frontend directly (no new Figma file, no rebuild). Fonts (Fraunces / Inter /
+JetBrains Mono), logo, teal palette, navy sidebar and both themes are
+unchanged. Backend, database, API contracts and auth security untouched.
+Nothing committed, pushed or deployed. Step 7 not started.
+
+### 18.1 Changes
+
+Dashboard (`DashboardPage.jsx`, `StatCard.jsx`, `pages.css`, `components.css`):
+- Page ~16% shorter at 1440px (1828 → 1534px). Section gaps 24 → 20px, card
+  padding 20/24px, tighter card headers and footers.
+- The large "Preview data" alert is now a one-line notice (`role="note"`,
+  marigold edge). It still says all amounts are placeholders and that
+  “Demo data” cards are samples.
+- Net balance card: no fixed 352px height; 40px amount; Income / Expenses /
+  Saved in an even 3-column row.
+- Summary cards: icon + label on one line, 26px amount, caption and the
+  "Placeholder" badge on one row — all four cards the same height.
+- One amount hierarchy everywhere: hero 40px → summary 26px → list 14px
+  semibold → captions 12px.
+- Cash flow: latest month's sample income/expenses shown as the legend,
+  unit in the subtitle ("NPR (L = lakh)"), axis ticks aligned to gridlines.
+- Recent transactions: compact 44px rows, row hover, quieter column headers.
+- Spending: smaller donut, legend shows sample amount + share (amounts hidden
+  on half-width cards). "Budgets" → "Budget overview" with amount and % on
+  one line. Coming soon is now a 2×2 tile grid.
+- Mobile: summary cards keep the swipe row and now have **page dots**
+  (24px targets, `aria-current`, tap to jump, follow the scroll position).
+
+Header (`PageHeader.jsx`): title uses the existing H1 style (30px) instead of
+36px; greeting, date, theme switch, notifications and Refresh vertically
+centred. The name still comes from the API.
+
+Sidebar (`AppLayout.jsx`, `layouts.css`): 264 → 248px; 40px items (44px in
+the mobile drawer); subtle hover; active item = tinted background, teal icon
+and marigold bar; "Soon" items unchanged; account card now holds the user
+and the Log out button together.
+
+Profile (`ProfilePage.jsx`): identity card with Status / Member since /
+Account ID; "Personal information" (read only) and "Security" cards side by
+side; Change password and Log out unchanged in behaviour. No profile editing.
+
+Sign-in screens (`AuthLayout.jsx`): the sample "NPR 56,160" card is removed.
+The brand panel now shows three true benefits (secure by design, made for
+Nepal, planning features coming soon) and three short points (free to use,
+no bank details needed, never asks for your bank PIN). Forms and validation
+unchanged.
+
+Tests (`App.test.jsx`): 2 new tests — page dots mark the selected card;
+sign-in shows the benefits and no sample balance.
+
+### 18.2 Verification (final runs)
+
+| Check | Result |
+|---|---|
+| `npm run lint` | exit 0 |
+| `npm test` | **33 / 33 passed** (31 existing + 2 new) |
+| `npm run build` | exit 0 — JS 318.5 kB (98.3 kB gzip), CSS 64.0 kB (22.2 kB gzip) |
+| Django `manage.py test accounts` | **53 / 53 passed**; `makemigrations --check`: no changes |
+| End-to-end, real backend (register, login, dashboard API, session restore, token refresh, profile, theme, mobile drawer, change password, logout, forgot/reset, 404) | **23 / 23 PASS**, no JS errors |
+| Page dots in a real browser (swipe, tap, arrow keys) | follow the visible card; no page overflow |
+| axe-core (8 pages × Light/Dark × 1440/390) | **0 violations** |
+| Overflow check (1440 / 834 / 390, both themes) | none |
+
+### 18.3 Remaining issues
+
+1. iCloud "Optimise Mac Storage" still offloads files (232 library files
+   again during this session; source files were not affected). Permanent fix
+   needs the developer: Finder → right-click `FinSathi` → "Keep Downloaded",
+   or turn off Optimise Mac Storage.
+2. Test accounts in the local DB: `qa-e2e-1797334767681@example.com`,
+   `qa-e2e-1797335260391@example.com`, `qa-e2e-1797339771094@example.com`
+   (not deleted, as instructed).
+3. Back-to-back browser runs can hit the backend's 60/min rate limit on
+   `/auth/csrf/` and `/auth/refresh/` (HTTP 429). This is the throttle working
+   as designed, not a UI fault.

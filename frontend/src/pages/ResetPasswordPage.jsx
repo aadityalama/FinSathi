@@ -5,6 +5,7 @@ import { useAuth } from '../auth/useAuth.js'
 import Alert from '../components/Alert.jsx'
 import Button from '../components/Button.jsx'
 import FormField from '../components/FormField.jsx'
+import Icon from '../components/Icon.jsx'
 import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
 import { useForm } from '../hooks/useForm.js'
 import { PASSWORD_HINT, validateResetForm } from '../utils/validation.js'
@@ -51,7 +52,7 @@ export default function ResetPasswordPage() {
       // The server logged out every device, so end any session here as well.
       endSession({
         type: 'success',
-        text: 'Your password has been reset. Please log in with your new password.',
+        text: 'Your password has been reset. Please sign in with your new password.',
       })
       navigate('/login', { replace: true })
     } catch (error) {
@@ -68,12 +69,17 @@ export default function ResetPasswordPage() {
 
   if (linkInvalid) {
     return (
-      <>
-        <div className="auth-card__header">
-          <h1 className="auth-card__title">Reset link not valid</h1>
-          <p className="auth-card__subtitle">
-            This password reset link is invalid, has expired, or has already been used.
-          </p>
+      <div className="auth-card__stack">
+        <div>
+          <span className="auth-card__badge auth-card__badge--warning" aria-hidden="true">
+            <Icon name="alert" size={24} />
+          </span>
+          <div className="auth-card__header">
+            <h1 className="auth-card__title t-h1">Reset link not valid</h1>
+            <p className="auth-card__subtitle t-body-l">
+              This password reset link is invalid, has expired, or has already been used.
+            </p>
+          </div>
         </div>
         <Alert type="warning">
           Reset links expire after 15 minutes and work only once. Request a new link to continue.
@@ -83,20 +89,26 @@ export default function ResetPasswordPage() {
         </Link>
         <p className="auth-card__footer">
           <Link to="/login" className="link">
-            Back to log in
+            Back to sign in
           </Link>
         </p>
-      </>
+      </div>
     )
   }
 
   return (
-    <>
-      <div className="auth-card__header">
-        <h1 className="auth-card__title">Choose a new password</h1>
-        <p className="auth-card__subtitle">
-          For your security, all devices will be logged out after the reset.
-        </p>
+    <div className="auth-card__stack">
+      <div>
+        <span className="auth-card__badge" aria-hidden="true">
+          <Icon name="shield" size={24} />
+        </span>
+        <div className="auth-card__header">
+          <h1 className="auth-card__title t-h1">Set a new password</h1>
+          <p className="auth-card__subtitle t-body-l">
+            Choose a strong password you haven&apos;t used before. You&apos;ll be signed out of all
+            devices.
+          </p>
+        </div>
       </div>
 
       {formError && <Alert type="error">{formError}</Alert>}
@@ -109,7 +121,8 @@ export default function ResetPasswordPage() {
           value={values.new_password}
           onChange={handleChange}
           error={errors.new_password}
-          hint={PASSWORD_HINT}
+          hint={values.new_password ? undefined : PASSWORD_HINT}
+          showStrength
           autoComplete="new-password"
           required
         />
@@ -123,10 +136,18 @@ export default function ResetPasswordPage() {
           autoComplete="new-password"
           required
         />
-        <Button type="submit" block loading={submitting} loadingText="Resetting password…">
-          Reset password
+        <Button type="submit" block loading={submitting} loadingText="Updating password…">
+          Update password
+          <Icon name="check" size={18} />
         </Button>
       </form>
-    </>
+
+      <p className="auth-card__footer">
+        Remembered it?{' '}
+        <Link to="/login" className="link">
+          Back to sign in
+        </Link>
+      </p>
+    </div>
   )
 }

@@ -12,17 +12,15 @@ export default function NotFoundPage() {
     <main className="not-found">
       <Logo size={36} />
       <div className="not-found__card">
-        <span className="not-found__icon">
-          <Icon name="compass" size={30} />
+        <span className="auth-card__badge" aria-hidden="true" style={{ marginBottom: 0 }}>
+          <Icon name="compass" size={26} />
         </span>
-        <p className="not-found__code">404</p>
-        <h1 className="not-found__title">Page not found</h1>
-        <p className="muted">
-          The page you are looking for does not exist or may have been moved.
-        </p>
+        <p className="not-found__code t-eyebrow">Error 404</p>
+        <h1 className="t-h1">Page not found</h1>
+        <p className="muted">The page you are looking for does not exist or may have been moved.</p>
         <Link to={isAuthenticated ? '/dashboard' : '/login'} className="btn btn--primary">
           <Icon name="arrowLeft" size={18} />
-          <span>{isAuthenticated ? 'Back to dashboard' : 'Go to log in'}</span>
+          <span>{isAuthenticated ? 'Back to dashboard' : 'Go to sign in'}</span>
         </Link>
       </div>
     </main>

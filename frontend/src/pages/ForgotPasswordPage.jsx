@@ -9,12 +9,30 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle.js'
 import { useForm } from '../hooks/useForm.js'
 import { compactErrors, validateEmail } from '../utils/validation.js'
 
+function BackToSignIn() {
+  return (
+    <Link to="/login" className="link auth-card__back">
+      <Icon name="arrowLeft" size={16} />
+      Back to sign in
+    </Link>
+  )
+}
+
 export default function ForgotPasswordPage() {
   useDocumentTitle('Forgot password')
   const { values, errors, setErrors, handleChange } = useForm({ email: '' })
   const [formError, setFormError] = useState('')
-  const [successMessage, setSuccessMessage] = useState('')
+  const [sentTo, setSentTo] = useState('')
+  const [serverMessage, setServerMessage] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [resent, setResent] = useState(false)
+
+  const send = async (email) => {
+    const data = await forgotPassword(email)
+    // The server sends the same message whether or not the email exists.
+    setServerMessage(data.detail)
+    setSentTo(email)
+  }
 
   const handleSubmit = async (event) => {
     event.preventDefault()
@@ -28,9 +46,7 @@ export default function ForgotPasswordPage() {
 
     setSubmitting(true)
     try {
-      const data = await forgotPassword(values.email.trim())
-      // The server sends the same message whether or not the email exists.
-      setSuccessMessage(data.detail)
+      await send(values.email.trim())
     } catch (error) {
       setErrors(error.fieldErrors || {})
       setFormError(error.message)
@@ -39,36 +55,78 @@ export default function ForgotPasswordPage() {
     }
   }
 
-  if (successMessage) {
+  const handleResend = async () => {
+    setSubmitting(true)
+    setFormError('')
+    try {
+      await send(sentTo)
+      setResent(true)
+    } catch (error) {
+      setFormError(error.message)
+    } finally {
+      setSubmitting(false)
+    }
+  }
+
+  if (sentTo) {
     return (
-      <div className="auth-success">
-        <span className="auth-success__icon">
-          <Icon name="mail" size={26} />
-        </span>
-        <h1 className="auth-card__title">Check your email</h1>
-        <p className="auth-card__subtitle">{successMessage}</p>
-        <p className="muted small">The link expires in 15 minutes and can be used only once.</p>
+      <div className="auth-card__stack">
+        <div>
+          <BackToSignIn />
+          <span className="auth-card__badge auth-card__badge--success" aria-hidden="true">
+            <Icon name="mail" size={24} />
+          </span>
+          <div className="auth-card__header">
+            <h1 className="auth-card__title t-h1">Check your inbox</h1>
+            <p className="auth-card__subtitle t-body-l">
+              If an account exists for <strong>{sentTo}</strong>, we&apos;ve sent a secure reset
+              link. It expires in 15 minutes and works only once.
+            </p>
+            {serverMessage && <p className="sr-only">{serverMessage}</p>}
+          </div>
+        </div>
+
+        {formError && <Alert type="error">{formError}</Alert>}
+        {resent && !formError && <Alert type="success">A new link is on its way.</Alert>}
+
+        <Link to="/login" className="btn btn--secondary btn--block">
+          Back to sign in
+        </Link>
+        <p className="auth-card__footer">
+          Didn&apos;t get it?{' '}
+          <button
+            type="button"
+            className="link link--button"
+            onClick={handleResend}
+            disabled={submitting}
+          >
+            {submitting ? 'Sending…' : 'Resend link'}
+          </button>
+        </p>
+
         {import.meta.env.DEV && (
-          <Alert type="info" title="Local development">
-            Emails are not really sent yet. Copy the reset link printed in the Django server
-            terminal and open it in this browser.
+          <Alert type="info" title="Development mode">
+            The reset link is printed in the Django server terminal, not emailed.
           </Alert>
         )}
-        <Link to="/login" className="btn btn--secondary btn--block">
-          <Icon name="arrowLeft" size={18} />
-          <span>Back to log in</span>
-        </Link>
       </div>
     )
   }
 
   return (
-    <>
-      <div className="auth-card__header">
-        <h1 className="auth-card__title">Forgot your password?</h1>
-        <p className="auth-card__subtitle">
-          Enter the email you registered with and we will send you a secure reset link.
-        </p>
+    <div className="auth-card__stack">
+      <div>
+        <BackToSignIn />
+        <span className="auth-card__badge" aria-hidden="true">
+          <Icon name="key" size={24} />
+        </span>
+        <div className="auth-card__header">
+          <h1 className="auth-card__title t-h1">Forgot your password?</h1>
+          <p className="auth-card__subtitle t-body-l">
+            Enter your account email and we&apos;ll send you a secure link to choose a new
+            password.
+          </p>
+        </div>
       </div>
 
       {formError && <Alert type="error">{formError}</Alert>}
@@ -88,15 +146,13 @@ export default function ForgotPasswordPage() {
         />
         <Button type="submit" block loading={submitting} loadingText="Sending link…">
           Send reset link
+          <Icon name="mail" size={18} />
         </Button>
       </form>
 
-      <p className="auth-card__footer">
-        Remembered it?{' '}
-        <Link to="/login" className="link">
-          Back to log in
-        </Link>
+      <p className="subtle t-body-s">
+        For your security we show the same message whether or not the email is registered.
       </p>
-    </>
+    </div>
   )
 }

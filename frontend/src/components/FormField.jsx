@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import Icon from './Icon.jsx'
+import PasswordStrength from './PasswordStrength.jsx'
 
 /**
- * Accessible labelled input.
+ * Accessible labelled input (Figma "Text field").
  *  - The <label> is linked to the input with htmlFor/id.
- *  - Hints and errors are linked with aria-describedby.
+ *  - Hints, errors and the strength meter are linked with aria-describedby.
  *  - aria-invalid tells screen readers when the value has a problem.
- *  - type="password" adds a Show/Hide button.
+ *  - type="password" adds a Show/Hide button; showStrength adds the meter.
  */
 export default function FormField({
   label,
@@ -17,6 +18,7 @@ export default function FormField({
   error,
   hint,
   optional = false,
+  showStrength = false,
   id,
   ...inputProps
 }) {
@@ -24,7 +26,8 @@ export default function FormField({
   const inputId = id || `field-${name}`
   const hintId = hint ? `${inputId}-hint` : undefined
   const errorId = error ? `${inputId}-error` : undefined
-  const describedBy = [errorId, hintId].filter(Boolean).join(' ') || undefined
+  const strengthId = showStrength && value ? `${inputId}-strength` : undefined
+  const describedBy = [errorId, strengthId, hintId].filter(Boolean).join(' ') || undefined
   const isPassword = type === 'password'
 
   return (
@@ -33,7 +36,7 @@ export default function FormField({
         {label}
         {optional && <span className="field__optional">Optional</span>}
       </label>
-      <div className="field__control">
+      <div className={`field__control ${isPassword ? 'field__control--password' : ''}`.trim()}>
         <input
           id={inputId}
           name={name}
@@ -54,7 +57,7 @@ export default function FormField({
             aria-pressed={revealed}
             aria-controls={inputId}
           >
-            <Icon name={revealed ? 'eyeOff' : 'eye'} size={18} />
+            <Icon name={revealed ? 'eyeOff' : 'eye'} size={20} />
           </button>
         )}
       </div>
@@ -64,6 +67,7 @@ export default function FormField({
           <span>{error}</span>
         </p>
       )}
+      {showStrength && <PasswordStrength password={value} id={strengthId} />}
       {hint && (
         <p className="field__hint" id={hintId}>
           {hint}
