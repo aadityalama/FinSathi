@@ -1623,3 +1623,148 @@ sign-in shows the benefits and no sample balance.
 3. Back-to-back browser runs can hit the backend's 60/min rate limit on
    `/auth/csrf/` and `/auth/refresh/` (HTTP 429). This is the throttle working
    as designed, not a UI fault.
+
+---
+
+## 19. Step 7 — Django Custom Management Commands & Backend Automation (19 Dec 2026 — awaiting developer review)
+
+Six custom `manage.py` commands, built with the standard Django pattern:
+a `Command(BaseCommand)` class with `help`, `add_arguments()` and `handle()`.
+Output uses `self.stdout` / `self.style`, and failures raise `CommandError`
+(exit code 1). Business logic lives in small modules so tests can call it
+directly. No new packages were installed.
+
+### 19.1 Files
+
+New:
+
+| File | Purpose |
+|---|---|
+| `backend/core/apps.py`, `core/safety.py`, `core/files.py`, `core/backup.py` | New `core` app (no models): development-only guard, private-file helpers + ownership detection, SQLite backup service |
+| `backend/core/management/commands/check_system.py`, `backup_database.py` | Health report and backups |
+| `backend/core/tests.py` | Backup, guard, ownership-detection and check_system tests |
+| `backend/labs/apps.py`, `labs/models.py`, `labs/migrations/0001_initial.py` | New `labs` app with the isolated `RaceDemoWallet` model |
+| `backend/labs/services.py`, `labs/management/commands/race_demo.py`, `labs/tests.py` | Race condition demo and tests |
+| `backend/accounts/demo.py` | How demo accounts are identified |
+| `backend/accounts/management/commands/seed_demo_data.py`, `user_report.py`, `cleanup_tokens.py` | Account commands |
+| `backend/accounts/test_commands.py` | Account command tests (existing `tests.py` untouched) |
+
+Modified: `backend/config/settings.py` (added `core` and `labs` to
+`INSTALLED_APPS`, plus `FINSATHI_ENABLE_DEV_COMMANDS`), `backend/.env.example`
+(`DJANGO_ENABLE_DEV_COMMANDS=False`), `.gitignore` (`backend/backups/`,
+`backend/reports/`), `README.md`, this file.
+
+### 19.2 Commands
+
+| Command | Arguments | Notes |
+|---|---|---|
+| `check_system` | `--deploy`, `--fail-level {warning,error}`, `--database` | Read-only. Runs Django's checks via `checks.run_checks()`, DB connection, `PRAGMA quick_check`, pending migrations, secret strength (value never printed), JWT rotation/blacklist, CORS, email backend, dev-command flag. |
+| `backup_database` | `--output-dir`, `--keep N`, `--database` | SQLite online backup API (safe while `runserver` runs). Source opened read-only. Unique timestamped name (project `TIME_ZONE`, Asia/Kathmandu), created with `O_EXCL` so nothing is ever overwritten. `PRAGMA integrity_check` runs on the copy; a failed copy is deleted. `--keep` prunes only `finsathi-YYYYmmdd-HHMMSS.sqlite3` files and is off by default. Refuses PostgreSQL (use `pg_dump`) and in-memory DBs. |
+| `user_report` | `--days`, `--format {table,json,csv}`, `--limit`, `--show-emails`, `--output` | Read-only aggregates. Emails masked by default (`r***@example.com`). Never reads password hashes or token values. Counts *unexpired, non-blacklisted refresh tokens*, labelled as an upper bound rather than active sessions. CSV cells starting with `= + - @ TAB CR` are prefixed with `'`. `--output` writes a new `0600` file and refuses to overwrite. |
+| `cleanup_tokens` | `--dry-run`, `--noinput` | Same rows as SimpleJWT's `flushexpiredtokens` (`expires_at <= now`), plus counts, dry run and a `yes` confirmation. Expired tokens are useless, so nobody is logged out; revoked-but-unexpired tokens stay blacklisted. |
+| `seed_demo_data` | `--count 1-50`, `--reset`, `--noinput` | **Development only.** Creates `demo-user-NN@demo.finsathi.test` (reserved `.test` TLD). Idempotent. The password comes from a hidden `getpass` prompt (or `FINSATHI_DEMO_PASSWORD` with `--noinput`), is validated by Django's password validators, and is never printed or passed as an argument. `--reset` deletes only pattern-matching accounts that are neither staff nor superuser, and their tokens, after confirmation. Refuses if a staff account owns a demo address. |
+| `race_demo` | `--mode {unsafe,atomic,lock}`, `--workers 2-20`, `--rounds 1-100`, `--amount`, `--barrier-timeout`, `--join-timeout`, `--keep` | **Development only.** Real threads, each with its own DB connection, deposit into one `RaceDemoWallet` row tagged by a fresh `run_id`, deleted afterwards. Never touches users or financial data. |
+
+**Development-only guard (`core/safety.py`).** `DEBUG` alone is not trusted.
+These commands need `DEBUG=True` **and** `DJANGO_ENABLE_DEV_COMMANDS=true`
+**and** a local database (a SQLite file, or PostgreSQL on localhost). The flag
+is off by default and is not set in `backend/.env`, so to use these commands
+add `DJANGO_ENABLE_DEV_COMMANDS=true` to your own `.env`.
+
+### 19.3 Learning notes: the race condition
+
+- **Lost update:** two workers read balance 100, both add 10, both write 110.
+  One deposit vanishes. The demo uses a `threading.Barrier` so every worker
+  reads before anyone writes. The bug then happens on every run (4 workers × 3
+  rounds × 10 always ends at 30 instead of 120), which is why the tests can
+  assert exact numbers.
+- **Fix 1, `atomic` mode:** `filter(pk=…).update(balance=F("balance") + amount)`
+  becomes a single `UPDATE … SET balance = balance + 10`. The database reads
+  and writes in one step. This works on SQLite and PostgreSQL.
+- **Fix 2, `lock` mode:** `select_for_update()` inside `transaction.atomic()`
+  issues `SELECT … FOR UPDATE`. On **PostgreSQL** this takes a row-level lock;
+  other transactions block until the holder commits, then read the new value.
+  `nowait=True` fails instead of waiting; `skip_locked=True` skips locked rows.
+  PostgreSQL's default READ COMMITTED isolation does *not* prevent the lost
+  update on its own.
+- **SQLite limits:** SQLite locks the whole database file for writing. One
+  writer at a time, no row locks, and Django silently ignores
+  `select_for_update()`. A blocked writer waits for the busy timeout (5 s),
+  then raises `OperationalError: database is locked`. The demo retries those
+  errors explicitly (bounded, with backoff, and counted as "lock retries").
+  `lock` mode is skipped on SQLite with an explanation.
+- **No hangs:** barrier waits have a timeout. A failing worker calls
+  `barrier.abort()` so the others are released, thread joins share one overall
+  deadline, threads are daemons, and every thread closes its DB connection.
+  Errors or timeouts exit with code 1.
+
+### 19.4 Verification (19 Dec 2026)
+
+| Check | Result |
+|---|---|
+| Baseline before changes | backend 53/53 OK, frontend 33/33 passed |
+| New command tests (`core`, `labs`, `accounts.test_commands`) | **74 tests OK** (1 skipped: the PostgreSQL-only row-lock test) |
+| Full backend suite `manage.py test` | **127 tests OK** (53 existing + 74 new), 1 skipped |
+| `manage.py check` | no issues |
+| `makemigrations --check --dry-run` | no changes |
+| `migrate --check` (after migrating) | no pending migrations |
+| Frontend `npm test` / `npm run build` / `npm run lint` | 33/33 passed / built / clean |
+| Backup of `db.sqlite3` before migrating | `backend/backups/finsathi-20261219-191550.sqlite3`, 188,416 bytes, `integrity_check: ok`, all auth tables identical to the source |
+| Migration applied to the dev DB | only `labs.0001_initial` (creates the empty `labs_racedemowallet` table) |
+| Existing data after migrating | users (6), groups, permissions, outstanding tokens (100), blacklist (95) and sessions (5): **identical fingerprints**. Only change: +1 `django_migrations` row (plus the content type and permissions Django adds for the new model) |
+| Smoke tests on the dev DB (read-only paths only) | `check_system` 14 OK; `user_report` summary; `cleanup_tokens --dry-run` (6 expired, nothing deleted); `seed_demo_data` and `race_demo` correctly refused. DB unchanged afterwards. |
+
+All seeding, token deletion, reset and race tests ran in Django's throwaway
+test database or in temporary SQLite files, never in `db.sqlite3`.
+
+### 19.5 Limitations and risks
+
+1. **File permissions are not enforced on this SSD.** `/Volumes/RAJ-SOFTWARE`
+   is mounted with `noowners` (Finder: "Ignore ownership on this volume"), so
+   `chmod 600` on backups and reports does not stop other local accounts from
+   reading them. The commands detect this and print a warning. Keep backups
+   on an encrypted volume, or delete them when done.
+2. `backup_database` supports SQLite only; PostgreSQL will need `pg_dump`.
+3. The `lock` race demo can only be verified on PostgreSQL (its test is
+   skipped on SQLite).
+4. The financial modules don't exist yet, so `seed_demo_data` creates users
+   only.
+5. ~~`last_login` never updated by the custom `LoginView`~~ — fixed in 19.6.
+6. The new account tests are slow (~75 s) because Django 6.1's password
+   hasher is deliberately expensive. A faster test-only hasher could be added
+   later.
+
+### 19.6 Final review: `last_login` fix (19 Dec 2026)
+
+**Bug.** 5 of the 6 dev users had `last_login = NULL` although they had signed
+in. `LoginView` issues tokens itself with `RefreshToken.for_user()`, and
+SimpleJWT only applies `SIMPLE_JWT["UPDATE_LAST_LOGIN"]` inside its own
+`TokenObtainPairSerializer`, so the setting never took effect.
+
+**Fix (`accounts/views.py`).** After the credentials are accepted and the
+tokens are created, `LoginView` calls Django's
+`update_last_login(None, user)` when `UPDATE_LAST_LOGIN` is true, the same
+thing SimpleJWT does. CSRF enforcement, throttling, the error message, the
+response body and the HttpOnly refresh cookie are unchanged. Refresh does not
+touch `last_login`.
+
+**Regression tests (`accounts/tests.py`, `LastLoginTests`, 9 tests).**
+A successful login sets `last_login` and advances an old value. A wrong
+password, an inactive user, an unknown email or a CSRF-rejected request leaves
+it unchanged. With the setting disabled it is not updated, and a token refresh
+does not update it. When the fix was disabled with a temporary mock, exactly
+the 2 "successful login" tests failed, so the tests detect the bug.
+
+Existing dev users will show a real `last_login` from their next sign-in. No
+data was back-filled.
+
+**Final verification.**
+
+| Check | Result |
+|---|---|
+| Backend `manage.py test` | **136 tests OK** (62 API incl. 9 new + 74 command tests), 1 skipped (PostgreSQL-only row-lock demo) |
+| `manage.py check` / `check_system` | no issues / 14 ok, 0 warnings, 0 failures |
+| `check --deploy` | only the expected local-development warnings (W004, W008, W012, W016, W018: HSTS, SSL redirect, secure cookies, DEBUG); unchanged from before |
+| `makemigrations --check` / `migrate --check` | no changes / nothing pending |
+| Frontend `npm run lint` / `npm test` / `npm run build` | exit 0 / 33 passed / built (JS 318.5 kB, CSS 64.0 kB) |
+| Git hygiene | `backend/.env`, `db.sqlite3` (+ journal), `backend/backups/`, `backend/reports/`, `myenv/`, `__pycache__/`, `node_modules/`, `dist/`, `frontend/.env.local` are all ignored; none is tracked |

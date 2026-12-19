@@ -30,7 +30,10 @@ FinSathi/
 │   ├── requirements.txt
 │   ├── manage.py
 │   ├── config/               # settings, root URLs, WSGI/ASGI
+│   ├── core/                 # check_system, backup_database, shared helpers (no models)
+│   ├── labs/                 # RaceDemoWallet + race_demo (isolated learning demo)
 │   └── accounts/             # custom User model, auth API, tests
+│       ├── management/commands/  # seed_demo_data, user_report, cleanup_tokens
 │       ├── models.py         # email-based User + UserManager
 │       ├── serializers.py    # register, login, password validation
 │       ├── views.py          # all auth + dashboard endpoints
@@ -40,7 +43,8 @@ FinSathi/
 │       ├── tokens.py         # reset tokens + refresh-token revocation
 │       ├── emails.py         # password-reset email
 │       ├── pagination.py     # StandardLimitOffsetPagination
-│       └── tests.py          # 53 API tests
+│       ├── tests.py          # 62 API tests
+│       └── test_commands.py  # management command tests
 └── frontend/                 # React + Vite app
     ├── .env.example          # VITE_API_BASE_URL template
     └── src/
@@ -58,6 +62,7 @@ The frontend and backend are deliberately kept in separate directories so they
 can be developed, tested, and deployed independently.
 
 Not committed (see `.gitignore`): `backend/.env`, `backend/db.sqlite3`,
+`backend/backups/`, `backend/reports/`,
 `backend/myenv/`, `frontend/node_modules/`, `frontend/dist/`,
 `frontend/.env.local`, logs and `__pycache__/`.
 
@@ -145,8 +150,9 @@ Open **http://localhost:5173**.
 Backend (from `backend/`, with `myenv` active):
 
 ```bash
-python manage.py test accounts       # 53 tests
+python manage.py test                # 136 tests (62 API + 74 command tests)
 python manage.py check
+python manage.py check_system        # FinSathi health report
 python manage.py makemigrations --check --dry-run
 ```
 
@@ -183,6 +189,7 @@ Frontend (from `frontend/`):
 | `PASSWORD_RESET_TIMEOUT_MINUTES` | Reset-link lifetime | `15` |
 | `ACCESS_TOKEN_LIFETIME_MINUTES` | Access-token lifetime | `15` |
 | `REFRESH_TOKEN_LIFETIME_DAYS` | Refresh-token lifetime | `7` |
+| `DJANGO_ENABLE_DEV_COMMANDS` | Allows `seed_demo_data` and `race_demo` (also needs `DEBUG=True` and a local DB) | `False` |
 
 `frontend/.env.local` (copy from `frontend/.env.example`):
 
@@ -410,6 +417,52 @@ List endpoints use `LimitOffsetPagination`: `?limit=20&offset=40`
 
 ---
 
+## Management commands
+
+Custom `manage.py` commands (Step 7). Run them from `backend/` with `myenv`
+active. Every command supports `--help`.
+
+| Command | App | Purpose | Writes data? |
+|---|---|---|---|
+| `check_system` | core | Health report: Django checks, DB connection, `PRAGMA quick_check`, pending migrations, JWT/CORS/secret settings. Exit code 1 on failure. | No |
+| `backup_database` | core | Consistent SQLite backup with the online backup API, integrity-checked, never overwrites. | New file only |
+| `user_report` | accounts | User totals and activity; emails masked by default; table/JSON/CSV. | No (optional new file) |
+| `cleanup_tokens` | accounts | Wrapper around SimpleJWT `flushexpiredtokens` with `--dry-run`, counts and confirmation. | Deletes expired token rows |
+| `seed_demo_data` | accounts | **Dev only.** Creates `demo-user-NN@demo.finsathi.test` accounts. | Demo users |
+| `race_demo` | labs | **Dev only.** Shows a lost-update race condition with real threads, and the fix. | Throwaway row, deleted after |
+
+```bash
+python manage.py check_system                 # add --deploy before going live
+python manage.py backup_database              # -> backend/backups/finsathi-YYYYmmdd-HHMMSS.sqlite3
+python manage.py user_report --days 7 --format json
+python manage.py cleanup_tokens --dry-run     # then without --dry-run
+python manage.py seed_demo_data --count 3     # prompts for the password (never a CLI argument)
+python manage.py race_demo --mode unsafe      # then --mode atomic
+```
+
+Safety notes:
+
+- **Development-only commands** (`seed_demo_data`, `race_demo`) need all three:
+  `DJANGO_DEBUG=True`, `DJANGO_ENABLE_DEV_COMMANDS=true`, and a local database.
+  `DEBUG` alone is not enough.
+- `seed_demo_data --reset` deletes only accounts matching
+  `demo-user-NN@demo.finsathi.test` that are not staff or superusers. The demo
+  password is entered with a hidden prompt, or read from
+  `FINSATHI_DEMO_PASSWORD` with `--noinput`. It is never printed.
+- `backup_database` and `user_report --output` create files with mode `0600`.
+  **On a volume with "Ignore ownership" enabled (this SSD), macOS does not
+  enforce file permissions**, and the commands print a warning saying so.
+  Backups contain password hashes: never commit or share them.
+- `user_report` counts *unexpired, non-blacklisted refresh tokens*. That is an
+  upper bound, not a count of active sessions. CSV output neutralises
+  spreadsheet formulas (`=`, `+`, `-`, `@`).
+- `race_demo --mode lock` (`select_for_update`) is skipped on SQLite, which
+  has no row-level locks. Use `--mode atomic` (F() expressions) there.
+- Built-ins that were **not** duplicated: `check`, `migrate --check`,
+  `dumpdata`, `clearsessions`, `flushexpiredtokens`.
+
+---
+
 ## Status
 
 Completed:
@@ -440,6 +493,12 @@ Completed:
   transactions and budgets are clearly labelled "Demo data" until those
   modules exist. 33 frontend tests, 53 backend tests, 0 axe accessibility
   violations.
+
+- Step 7: Django custom management commands and backend automation —
+  `check_system`, `backup_database`, `user_report`, `cleanup_tokens`,
+  `seed_demo_data` and `race_demo`, new `core` and `labs` apps, 74 command
+  tests. Also fixed: login now records `last_login` (honours SimpleJWT's
+  `UPDATE_LAST_LOGIN`), with 9 regression tests. 136 backend tests in total.
 
 Phase 1 (authentication) is complete on both backend and frontend. See
 `DEVELOPMENT_PROGRESS.md` for the detailed development log and test results.
