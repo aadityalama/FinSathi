@@ -40,6 +40,11 @@ db.sqlite3-journal
 staticfiles/
 media/
 
+# SQLite backups from `manage.py backup_database` (contain password hashes)
+backend/backups/
+# Exported user reports should never be committed either
+backend/reports/
+
 
 # ---------------------------------------------------------------------------
 # Node / Vite

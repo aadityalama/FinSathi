@@ -60,6 +60,8 @@ INSTALLED_APPS = [
     "corsheaders",
     # Local apps
     "accounts",
+    "core",  # health checks, backups, shared command helpers (no models)
+    "labs",  # isolated learning demos (race_demo); never real data
 ]
 
 MIDDLEWARE = [
@@ -253,3 +255,13 @@ SESSION_COOKIE_SAMESITE = "Lax"
 # DEBUG=False (production) and stay off for local http:// development.
 CSRF_COOKIE_SECURE = not DEBUG
 SESSION_COOKIE_SECURE = not DEBUG
+
+
+# ---------------------------------------------------------------------------
+# Development-only management commands
+# ---------------------------------------------------------------------------
+# seed_demo_data and race_demo write throwaway data. They refuse to run unless
+# DEBUG is on, this flag is true AND the database is local. Off by default.
+FINSATHI_ENABLE_DEV_COMMANDS = (
+    os.getenv("DJANGO_ENABLE_DEV_COMMANDS", "False").strip().lower() == "true"
+)
