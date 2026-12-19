@@ -1,9 +1,11 @@
 from django.conf import settings
+from django.contrib.auth.models import update_last_login
 from django.middleware.csrf import get_token
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from rest_framework_simplejwt import settings as simplejwt_settings
 from rest_framework_simplejwt.exceptions import TokenError
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -70,6 +72,15 @@ class LoginView(APIView):
         user = serializer.validated_data["user"]
 
         refresh = RefreshToken.for_user(user)
+
+        # SimpleJWT only applies UPDATE_LAST_LOGIN inside its own
+        # TokenObtainPairSerializer. This view issues tokens itself, so honour
+        # the same setting here. It runs only after the credentials were
+        # accepted, so a failed login never touches last_login. The setting is
+        # read through the module because SimpleJWT replaces its api_settings
+        # object when settings change, so an imported reference can go stale.
+        if simplejwt_settings.api_settings.UPDATE_LAST_LOGIN:
+            update_last_login(None, user)
 
         response = Response(
             {

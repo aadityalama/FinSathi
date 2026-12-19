@@ -1,9 +1,11 @@
 import re
+from datetime import timedelta
 
 from django.conf import settings
 from django.core import mail
 from django.core.cache import cache
 from django.test import TestCase, override_settings
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 from rest_framework_simplejwt.token_blacklist.models import BlacklistedToken
@@ -169,6 +171,85 @@ class LoginTests(BaseAPITestCase):
             self.login(password="WrongPassword@1")
         response = self.login(password="WrongPassword@1")
         self.assertEqual(response.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+
+class LastLoginTests(BaseAPITestCase):
+    """Regression tests: LoginView must honour SIMPLE_JWT["UPDATE_LAST_LOGIN"]."""
+
+    def test_successful_login_sets_last_login(self):
+        user = self.create_user()
+        self.assertIsNone(user.last_login)
+        before = timezone.now()
+        response = self.login()
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        user.refresh_from_db()
+        self.assertIsNotNone(user.last_login)
+        self.assertGreaterEqual(user.last_login, before)
+        self.assertLessEqual(user.last_login, timezone.now())
+
+    def test_successful_login_advances_existing_last_login(self):
+        user = self.create_user()
+        old = timezone.now() - timedelta(days=30)
+        User.objects.filter(pk=user.pk).update(last_login=old)
+        self.assertEqual(self.login().status_code, status.HTTP_200_OK)
+        user.refresh_from_db()
+        self.assertGreater(user.last_login, old)
+
+    def test_wrong_password_does_not_update_last_login(self):
+        user = self.create_user()
+        response = self.login(password="WrongPassword@1")
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+        user.refresh_from_db()
+        self.assertIsNone(user.last_login)
+
+    def test_failed_login_keeps_previous_last_login(self):
+        user = self.create_user()
+        old = timezone.now() - timedelta(days=3)
+        User.objects.filter(pk=user.pk).update(last_login=old)
+        self.login(password="WrongPassword@1")
+        user.refresh_from_db()
+        self.assertEqual(user.last_login, old)
+
+    def test_inactive_user_login_does_not_update_last_login(self):
+        user = self.create_user(is_active=False)
+        self.assertEqual(self.login().status_code, status.HTTP_401_UNAUTHORIZED)
+        user.refresh_from_db()
+        self.assertIsNone(user.last_login)
+
+    def test_unknown_email_does_not_update_any_user(self):
+        user = self.create_user()
+        self.login(email="nobody@example.com")
+        user.refresh_from_db()
+        self.assertIsNone(user.last_login)
+
+    def test_csrf_rejected_login_does_not_update_last_login(self):
+        user = self.create_user()
+        client = APIClient(enforce_csrf_checks=True)
+        response = client.post(
+            LOGIN_URL, {"email": "user@example.com", "password": PASSWORD}, format="json"
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        user.refresh_from_db()
+        self.assertIsNone(user.last_login)
+
+    def test_setting_disabled_leaves_last_login_alone(self):
+        user = self.create_user()
+        with override_settings(
+            SIMPLE_JWT={**settings.SIMPLE_JWT, "UPDATE_LAST_LOGIN": False}
+        ):
+            self.assertEqual(self.login().status_code, status.HTTP_200_OK)
+        user.refresh_from_db()
+        self.assertIsNone(user.last_login)
+
+    def test_refresh_does_not_update_last_login(self):
+        user = self.create_user()
+        self.login()
+        user.refresh_from_db()
+        first = user.last_login
+        response = self.client.post(REFRESH_URL)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        user.refresh_from_db()
+        self.assertEqual(user.last_login, first)
 
 
 class MeTests(BaseAPITestCase):
